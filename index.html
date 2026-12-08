@@ -11,6 +11,9 @@
   <button id="play">▶ Play</button>
   <button id="mode" title="Pattern: 선택한 패턴 반복 / Song: 플레이리스트 순서대로">Pattern</button>
   <label>BPM <input id="bpm" type="number" value="120" min="30" max="300"></label>
+  <span class="tools" role="group" aria-label="실행 취소">
+    <button id="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소">↶</button><button id="redo" title="다시 실행 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="다시 실행">↷</button>
+  </span>
   <span class="tools" role="group" aria-label="편집 도구">
     <button id="toolDraw" class="on" title="그리기 (좌클릭 = 추가)">✏</button><button id="toolErase" title="지우기 (좌클릭 = 삭제, 우클릭은 항상 삭제)">🗑</button>
   </span>
@@ -98,6 +101,7 @@
 <script src="js/midi-file.js"></script>
 <script src="js/midi-input.js"></script>
 <script src="js/project-store.js"></script>
+<script src="js/undo-stack.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -85,7 +85,9 @@ class Project {
 
   /* ----- save / load ----- */
   toJSON() {
-    return JSON.parse(JSON.stringify({ v: 2, bpm: this.bpm, channels: this.channels, patterns: this.patterns, playlist: this.playlist }));
+    // notes() creates empty lists lazily just by being read; leave them out so reading never looks like an edit
+    const patterns = this.patterns.map(p => ({ ...p, notes: Object.fromEntries(Object.entries(p.notes).filter(([, a]) => a.length)) }));
+    return JSON.parse(JSON.stringify({ v: 2, bpm: this.bpm, channels: this.channels, patterns, playlist: this.playlist }));
   }
 
   // Replaces this project's content. Input comes from disk, so everything is validated and clamped.

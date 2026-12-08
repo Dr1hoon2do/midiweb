@@ -33,6 +33,15 @@ const patBar = new PatternBar(project, { sel: $('patsel'), name: $('patname'), a
 const playlist = new Playlist($('playlist'), project, tools);
 new MidiInput(engine, project, $('midistat'));
 
+const edits = new UndoStack(project, h => {
+  $('undo').disabled = !h.canUndo; $('redo').disabled = !h.canRedo;
+});
+// Undo/redo changed the project from the outside: bring the page back in line with it.
+function afterTimeTravel() { $('bpm').value = project.bpm; refreshAll(); }
+const undo = () => edits.undo() && afterTimeTravel();
+const redo = () => edits.redo() && afterTimeTravel();
+$('undo').onclick = undo; $('redo').onclick = redo;
+
 // Everything that depends on the project's structure or selection.
 function refreshAll() {
   rack.render(); patBar.render(); synthPanel.load(); roll.dirty = playlist.dirty = true;
@@ -51,6 +60,9 @@ addEventListener('keydown', e => {
 });
 addEventListener('keydown', e => {                   // piano roll shortcuts; plain text fields keep their own Ctrl+A/C/X/V
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable) return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (roll.handleKey(e)) e.preventDefault();
 });
 for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) $('act-' + act).onclick = () => roll[act]();
@@ -117,6 +129,7 @@ function setState(s) {
   project.load(s);
   $('bpm').value = project.bpm;
   refreshAll(); loadSamples();
+  edits.reset();                                   // opening a project starts a fresh undo history
 }
 
 async function refreshList() {
@@ -125,8 +138,9 @@ async function refreshList() {
 }
 
 let autosaveTimer;                                   // any edit event -> save the working state 0.5s later
-for (const ev of ['pointerup', 'input', 'change', 'click'])
+for (const ev of ['pointerup', 'input', 'change', 'click', 'keyup'])
   document.addEventListener(ev, () => {
+    edits.touch();
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => store.put(ProjectStore.AUTOSAVE, project.toJSON()).catch(dbFail), 500);
   });

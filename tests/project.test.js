@@ -26,3 +26,5 @@ p=new Project(); assert.equal(p.canPlace(null,2,0),false); assert.equal(p.canPla
 assert.equal(p.removePattern(p.selPattern),false);
 const p2=p.addPattern(); p.selPattern=p2.id; assert.equal(p.removePattern(p2.id),true); assert.equal(p.selPattern,p.patterns[0].id);
 console.log('project tests OK');
+// reading notes() must not change the saved form (undo compares snapshots)
+{ const p = new Project(), before = JSON.stringify(p.toJSON()); p.notes(p.selPattern, p.selChannel); assert.equal(JSON.stringify(p.toJSON()), before); console.log('snapshot stable OK'); }
