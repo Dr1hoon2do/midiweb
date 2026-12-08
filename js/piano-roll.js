@@ -7,7 +7,7 @@
 // Selected notes move together. Keys: Ctrl+A select all, Ctrl+C/X/V copy/cut/paste, Delete, Esc (see handleKey).
 class PianoRoll {
   // els = {roll, vel, keys, rollWrap, velWrap, keysWrap}
-  // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange(), isErase() -> eraser tool active}
+  // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange(), tool() -> 'draw'|'erase'|'select'|'pan'}
   constructor(els, ctl, engine) {
     this.ctl = ctl; this.engine = engine;
     this.rollCv = els.roll; this.velCv = els.vel; this.keysCv = els.keys;
@@ -52,7 +52,8 @@ class PianoRoll {
     this.rollCv.width = this.velCv.width = CFG.LEN * this.sw;
     this.rollCv.height = this.keysCv.height = (CFG.HI - CFG.LO + 1) * CFG.RH;
     this.keysCv.width = CFG.KEYW;
-    this.velCv.height = 84;
+    this.velCv.height = CFG.VELH;
+    this.velWrap.style.height = CFG.VELH + 'px';
     this.dirty = true;
   }
   _pos(e, el) { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -158,23 +159,30 @@ class PianoRoll {
     cv.oncontextmenu = e => e.preventDefault();
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
     cv.onpointerdown = e => {
-      if (!this.ctl.getChannel()) return;
+      const tool = this.ctl.tool();
+      if (!this.ctl.getChannel() || tool === 'pan') return;   // scroll tool: let the page scroll
       const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this, multi = e.ctrlKey || e.metaKey || e.shiftKey;
-      if (e.button === 2 || this.ctl.isErase()) {  // right click (or eraser tool) deletes
+      this.ptr = x / sw;                                      // where Paste goes (also set by taps, which don't move)
+      if (e.button === 2 || tool === 'erase') {               // right click (or eraser tool) deletes
         if (n) { this._remove([n]); this.ctl.onChange(); }
         return;
       }
       if (e.button !== 0) return;
-      if (n && multi) { this.sel.has(n) ? this.sel.delete(n) : this.sel.add(n); this.dirty = true; return; }
+      // multi-select by Ctrl/Shift (mouse) or the select tool (touch): tapping a selected note still drags the group
+      if (n && (multi || (tool === 'select' && !this.sel.has(n)))) {
+        if (multi && this.sel.has(n)) this.sel.delete(n); else this.sel.add(n);
+        this.dirty = true; return;
+      }
       if (n) {
         if (!this.sel.has(n)) this.sel = new Set([n]);        // clicking an unselected note selects just it
         const group = this._selected();
-        this.drag = { n, mode: x > (n.t + n.d) * sw - 6 && group.length === 1 ? 'size' : 'move', dx: x / sw - n.t,
+        this.drag = { n, mode: x > (n.t + n.d) * sw - CFG.EDGE && group.length === 1 ? 'size' : 'move', dx: x / sw - n.t,
           orig: new Map(group.map(g => [g, { t: g.t, p: g.p }])), n0: { t: n.t, p: n.p },
           minT: Math.min(...group.map(g => g.t)), maxEnd: Math.max(...group.map(g => g.t + g.d)),
           minP: Math.min(...group.map(g => g.p)), maxP: Math.max(...group.map(g => g.p)) };
-      } else if (multi) {                                    // box select
+      } else if (multi || tool === 'select') {               // box select
         this.drag = { mode: 'marquee', x0: x, y0: y, x, y, base: e.shiftKey ? new Set(this.sel) : new Set() };
+        this.sel = new Set(this.drag.base);                  // a plain tap on empty space clears the selection
       } else {
         this.sel.clear();
         this.drag = { mode: 'paint', len: this.lastLen ?? snap, next: clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap) };

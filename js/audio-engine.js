@@ -2,6 +2,7 @@
 // Sound generation only: synth voices, synthesized drums and sample playback.
 // Takes a channel + note and makes sound; knows nothing about UI or timing.
 class AudioEngine {
+  static MAX_VOICES = 48;                           // simultaneous synth/sample voices; phones glitch above this
   static SAMPLE_ROOT = 60;                          // MIDI pitch at which a sample plays at its original speed
 
   constructor() {
@@ -12,6 +13,7 @@ class AudioEngine {
     this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
     this.noiseBuf.getChannelData(0).forEach((_, i, a) => a[i] = Math.random() * 2 - 1);
     this.buffers = new Map();                       // sampleId -> decoded AudioBuffer
+    this.live = 0;                                  // voices currently sounding
   }
 
   get now() { return this.ctx.currentTime; }
@@ -37,10 +39,12 @@ class AudioEngine {
   }
 
   // Starts a held synth note at time t. Returns release(endTime).
-  // shortcut: no voice limit, add voice stealing if CPU spikes with dense chords.
+  // Over MAX_VOICES the new note is dropped (shortcut: no voice stealing of the oldest note).
   voice(pitch, vel, t, { wave, A, D, S, R }) {
+    if (this.live >= AudioEngine.MAX_VOICES) return () => {};
     const { ctx } = this;
     const o = ctx.createOscillator(), e = ctx.createGain();
+    this.live++; o.onended = () => this.live--;
     o.type = wave;
     o.frequency.value = 440 * 2 ** ((pitch - 69) / 12);
     e.gain.setValueAtTime(0, t);
@@ -59,8 +63,9 @@ class AudioEngine {
   // Pitch shifts by playback speed, so higher notes are also shorter (no time-stretching).
   _sample(ch, pitch, vel, t, dur) {
     const buf = this.buffers.get(ch.sampleId);
-    if (!buf) return;                               // not decoded (yet / missing): stay silent
+    if (!buf || this.live >= AudioEngine.MAX_VOICES) return;   // not decoded (yet / missing) or too busy: stay silent
     const { ctx } = this, s = ctx.createBufferSource(), g = ctx.createGain();
+    this.live++; s.onended = () => this.live--;
     s.buffer = buf;
     s.playbackRate.value = 2 ** ((pitch - AudioEngine.SAMPLE_ROOT) / 12);
     g.gain.value = vel;

@@ -1,9 +1,14 @@
 'use strict';
 // Shared constants. Change the pattern size or pitch range here only.
+// Touch screens get bigger targets: taller piano rows, a wider note-resize edge, taller playlist rows.
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const CFG = {
+  COARSE,
+  EDGE: COARSE ? 18 : 6,            // px at a note's right end that grabs the resize handle
   LEN: 64,                          // pattern length in 16th-note steps (4 bars)
   LO: 36, HI: 83,                   // piano roll pitch range (C3..B6 in FL naming, MIDI 60 = C5)
-  RH: 12,                           // piano roll row height in px
+  RH: COARSE ? 20 : 12,             // piano roll row height in px
+  VELH: COARSE ? 60 : 84,           // velocity lane height in px
   KEYW: 64,                         // piano keyboard width in px
   ROWS: 6, BARS: 32,                // playlist: tracks and length in bars (a pattern clip is LEN/16 = 4 bars)
   DRUMS: ['Kick', 'Snare', 'HiHat', 'Clap'],

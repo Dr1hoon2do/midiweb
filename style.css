@@ -1,21 +1,54 @@
 *{box-sizing:border-box}
-body{margin:0;background:#16181d;color:#cfd6e0;font:13px system-ui,sans-serif;user-select:none}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 12px;background:#20242c;border-bottom:1px solid #000}
+html,body{height:100%}
+body{margin:0;background:#16181d;color:#cfd6e0;font:13px system-ui,sans-serif;user-select:none;
+  height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 button,select,input{font:inherit}
-button,select,input[type=number]{background:#2e3440;color:#e6ebf2;border:1px solid #444c5c;border-radius:4px;padding:4px 10px}
+button,select,input[type=number],input[type=text]{background:#2e3440;color:#e6ebf2;border:1px solid #444c5c;border-radius:4px;padding:4px 10px}
 button{cursor:pointer}button:hover{background:#3b4252}
-#play{min-width:80px;font-weight:700}
-#play.on{background:#d9822b;color:#000}
-input[type=number]{width:64px}
-input[type=text]{width:120px;background:#2e3440;color:#e6ebf2;border:1px solid #444c5c;border-radius:4px;padding:4px 8px}
-#plist{max-width:140px}
+button:disabled{opacity:.35;cursor:default}
+button,select{touch-action:manipulation}
 label{display:flex;align-items:center;gap:6px}
-section{padding:8px 12px;border-bottom:1px solid #000}
-h3{margin:0 0 6px;font-size:11px;letter-spacing:.1em;color:#7d8798;text-transform:uppercase}
+small,.help{color:#7d8798}
+.help{margin:4px 0;font-size:12px}
+input[type=number]{width:64px}
+input[type=text]{width:130px}
+
+/* ----- header: transport + window buttons ----- */
+header{flex:none;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:6px 12px;background:#20242c;border-bottom:1px solid #000}
+.hdr-main,.hdr-wins,#wintoggles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hdr-wins{margin-left:auto}
+#play{min-width:80px;font-weight:700}
+#play.on,#mode.song{background:#d9822b;color:#000}
+.tools{display:flex;gap:2px}
+.tools button.on,.wintoggle.on{background:#3b6ea5;border-color:#6cf}
+
+/* ----- desk and windows ----- */
+#desk{flex:1;min-height:0;position:relative;overflow:hidden;background:#101216}
+.win{position:absolute;display:flex;flex-direction:column;background:#16181d;border:1px solid #3a4150;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.5);overflow:hidden}
+.win[hidden]{display:none}
+.win.focused{border-color:#6cf}
+.win-title{flex:none;height:34px;display:flex;align-items:center;gap:4px;padding:0 4px 0 10px;background:#262c3a;cursor:move;touch-action:none}
+.win.focused .win-title{background:#2d3a50}
+.win-name{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-btn{width:28px;height:26px;padding:0;line-height:1;background:none;border:0;font-size:15px}
+.win-btn:hover{background:#3b4252}
+.win-btn:last-child:hover{background:#b33}
+.win-body{flex:1;min-height:0;overflow:auto;padding:8px;display:flex;flex-direction:column}
+.win.min{height:34px!important}.win.min .win-body,.win.min .win-h{display:none}
+.win.max{border-radius:0}.win.max .win-h{display:none}
+.win-h{position:absolute;z-index:2;touch-action:none}
+.win-h-n,.win-h-s{left:10px;right:10px;height:6px;cursor:ns-resize}
+.win-h-n{top:-3px}.win-h-s{bottom:-3px}
+.win-h-e,.win-h-w{top:10px;bottom:10px;width:6px;cursor:ew-resize}
+.win-h-e{right:-3px}.win-h-w{left:-3px}
+.win-h-ne,.win-h-nw,.win-h-se,.win-h-sw{width:14px;height:14px}
+.win-h-ne{top:-4px;right:-4px;cursor:nesw-resize}.win-h-sw{bottom:-4px;left:-4px;cursor:nesw-resize}
+.win-h-nw{top:-4px;left:-4px;cursor:nwse-resize}.win-h-se{bottom:-4px;right:-4px;cursor:nwse-resize}
+#tabs{display:none}
+
+/* ----- channel rack ----- */
 .patbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.rackwrap{display:flex;flex-wrap:wrap;gap:24px}
-.rackwrap>div:first-child{flex:1;min-width:0}
-#rack{overflow-x:auto;padding-bottom:6px}
+#rack{flex:1;min-height:0;overflow:auto;padding-bottom:6px}
 .chrow{display:flex;align-items:center;margin-bottom:3px;width:max-content}
 .chhead{position:sticky;left:0;z-index:1;display:flex;align-items:center;gap:4px;width:250px;padding-right:6px;background:#16181d}
 .chrow.sel .chhead{background:#262c3a}
@@ -25,22 +58,62 @@ h3{margin:0 0 6px;font-size:11px;letter-spacing:.1em;color:#7d8798;text-transfor
 .chhead button{padding:2px 7px}
 .mute.on{background:#b33;border-color:#e66}
 .gate{font-size:11px;gap:2px}
+.steps{display:flex}
 .st{width:16px;height:24px;padding:0;background:#2a2f3a;border:1px solid #3a4150;border-radius:2px}
 .st.q{background:#343a48}
 .st.bar{margin-left:8px}
 .st.on{background:#e0a030;border-color:#ffd37a}
 .st.cur{outline:2px solid #6cf}
-.synth label{margin:3px 0}
-.synth input[type=range]{width:110px}
+
+/* ----- synth ----- */
+.synth{display:flex;flex-direction:column;gap:8px}
+.synth input[type=range]{flex:1;min-width:80px}
+.synth label{justify-content:space-between}
 .synth.off{opacity:.4}
-#rollrow,#velrow{display:flex}
+
+/* ----- playlist ----- */
+#plwrap{flex:1;min-height:0;overflow:auto;background:#111;border:1px solid #000}
+
+/* ----- piano roll ----- */
+.rolltools{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+#rollrow{flex:1;min-height:0;display:flex}
+#velrow{flex:none;display:flex}
 #keyswrap{overflow:hidden;width:64px;flex:none;background:#111;border:1px solid #000;border-right:0}
-#rollwrap{overflow:auto;height:420px;flex:1;min-width:0;background:#111;border:1px solid #000}
+#rollwrap{overflow:auto;flex:1;min-width:0;background:#111;border:1px solid #000}
 #velspacer{width:64px;flex:none}
-#velwrap{overflow:hidden;height:84px;flex:1;min-width:0;background:#111;border:1px solid #000;border-top:0}
+#velwrap{overflow:hidden;flex:1;min-width:0;background:#111;border:1px solid #000;border-top:0}
 canvas{display:block;touch-action:none}
-small{color:#7d8798}
-#plwrap{overflow-x:auto;background:#111;border:1px solid #000}
-.tools{display:flex;gap:2px}
-.tools button.on,#mode.song{background:#d9822b;color:#000}
-.rolltools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+body.pan #roll,body.pan #vel,body.pan #playlist{touch-action:pan-x pan-y}   /* scroll tool: fingers scroll, not draw */
+
+.projform{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* ----- touch screens: bigger targets, 16px text so iOS doesn't zoom into fields ----- */
+@media (pointer: coarse){
+  button,select,input[type=number],input[type=text]{min-height:44px;font-size:16px}
+  .tools button{min-width:44px}
+  .win-btn{width:40px;height:34px}
+  .st{width:30px;height:44px}
+  .chhead{width:270px}
+  .chhead button{min-width:36px}
+  .chhead input[type=range]{width:64px}
+  input[type=range]{min-height:32px}
+}
+
+/* ----- phone layout: windows become full-screen tabs, bottom tab bar ----- */
+@media (max-width: 900px){
+  header{gap:6px;padding:6px 8px}
+  .hdr-wins{display:none}
+  .win{inset:0;border:0;border-radius:0;box-shadow:none}
+  .win-title,.win-h{display:none}
+  .win-body{padding:6px}
+  #tabs{flex:none;display:flex;background:#20242c;border-top:1px solid #000;padding-bottom:env(safe-area-inset-bottom)}
+  #tabs button{flex:1;min-height:52px;padding:2px;border:0;border-radius:0;background:none;font-size:11px;line-height:1.3}
+  #tabs button.on{background:#2e3440;color:#6cf;box-shadow:inset 0 3px #6cf}
+  /* name line on top (stays in view while the steps scroll sideways), steps below */
+  .chrow{flex-direction:column;align-items:flex-start;margin-bottom:10px}
+  .chhead{width:calc(100vw - 28px);background:#16181d}
+  .chrow.sel .chhead{background:#262c3a}
+  .rolltools label{flex:1 1 40%}
+  .rolltools button{flex:1 1 15%;min-width:0;padding:2px 4px;font-size:14px}
+  .rolltools input[type=range]{flex:1}
+}

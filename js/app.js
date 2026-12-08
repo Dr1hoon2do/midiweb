@@ -6,9 +6,20 @@ const project = new Project();
 const engine = new AudioEngine();
 const store = new ProjectStore();
 const scheduler = new Scheduler(engine, project);
-const tools = { erase: false };                      // shared by every editor: left click adds, or deletes in erase mode
+// Tool shared by every editor. draw: click/tap adds; erase: click/tap deletes; select: pick notes (touch-friendly Ctrl+click);
+// pan: touches scroll the page instead of editing (default on touch screens so scrolling just works).
+const tools = { mode: 'draw', get erase() { return this.mode === 'erase'; }, get pan() { return this.mode === 'pan'; } };
 const say = msg => { $('dbstat').textContent = msg; };
 const dbFail = e => say('저장소 오류: ' + (e?.message || e));
+
+// Windows: the layout is saved (debounced) and restored; phones get the same windows as full-screen tabs.
+let layoutTimer;
+const wm = new WindowManager($('desk'), $('wintoggles'), $('tabs'), () => {
+  clearTimeout(layoutTimer);
+  layoutTimer = setTimeout(() => store.put(ProjectStore.LAYOUT, wm.toJSON()).catch(dbFail), 400);
+});
+$('winreset').onclick = () => wm.resetLayout();
+store.get(ProjectStore.LAYOUT).then(s => s && wm.restore(s)).catch(dbFail);
 
 const roll = new PianoRoll(
   { roll: $('roll'), vel: $('vel'), keys: $('keys'), rollWrap: $('rollwrap'), velWrap: $('velwrap'), keysWrap: $('keyswrap') },
@@ -16,7 +27,7 @@ const roll = new PianoRoll(
     getNotes: () => project.selChannel != null ? project.notes(project.selPattern, project.selChannel) : null,
     getChannel: () => project.channel(project.selChannel),
     onChange: () => rack.sync(),
-    isErase: () => tools.erase,
+    tool: () => tools.mode,
   }, engine);
 
 const synthPanel = new SynthPanel(project, $('synth'));
@@ -24,6 +35,7 @@ const rack = new ChannelRack($('rack'), project, engine, {
   onSelect: () => { synthPanel.load(); roll.dirty = true; },
   onChange: () => { roll.dirty = true; },
   isErase: () => tools.erase,
+  onOpenRoll: () => wm.open('roll'),
   onRemove: id => {
     if (!confirm(`"${project.channel(id).name}" 채널을 삭제할까요? (모든 패턴의 노트도 함께 삭제됩니다)`)) return;
     project.removeChannel(id); refreshAll();
@@ -31,6 +43,9 @@ const rack = new ChannelRack($('rack'), project, engine, {
 });
 const patBar = new PatternBar(project, { sel: $('patsel'), name: $('patname'), add: $('patadd'), clone: $('patclone'), del: $('patdel') }, () => refreshAll());
 const playlist = new Playlist($('playlist'), project, tools);
+// canvases draw nothing while their window is hidden or being resized: redraw when their size changes
+const sizeWatcher = new ResizeObserver(() => { roll.dirty = playlist.dirty = true; });
+sizeWatcher.observe($('rollwrap')); sizeWatcher.observe($('plwrap'));
 new MidiInput(engine, project, $('midistat'));
 
 const edits = new UndoStack(project, h => {
@@ -74,10 +89,15 @@ $('mode').onclick = () => {
   $('mode').classList.toggle('song', project.mode === 'song');
   roll.dirty = playlist.dirty = true;
 };
-for (const [id, erase] of [['toolDraw', false], ['toolErase', true]]) $(id).onclick = () => {
-  tools.erase = erase;
-  $('toolDraw').classList.toggle('on', !erase); $('toolErase').classList.toggle('on', erase);
-};
+function setTool(mode) {
+  tools.mode = mode;
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === mode));
+  document.body.classList.toggle('pan', mode === 'pan');
+}
+document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => setTool(b.dataset.tool); });
+setTool(CFG.COARSE ? 'pan' : 'draw');
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});   // offline + installable
 $('bpm').oninput = e => { project.bpm = clamp(+e.target.value || 120, 30, 300); };
 $('zoom').oninput = e => roll.setZoom(+e.target.value);
 $('snap').onchange = e => roll.setSnap(+e.target.value);
@@ -147,7 +167,7 @@ for (const ev of ['pointerup', 'input', 'change', 'click', 'keyup'])
 
 $('save').onclick = () => {
   const name = $('pname').value.trim();
-  if (!name || name === ProjectStore.AUTOSAVE) { say('프로젝트 이름을 입력하세요'); return; }
+  if (!name || name.startsWith('__')) { say('프로젝트 이름을 입력하세요'); return; }
   store.put(name, project.toJSON()).then(refreshList).then(() => { $('plist').value = name; say(`"${name}" 저장됨`); }, dbFail);
 };
 $('load').onclick = () => {

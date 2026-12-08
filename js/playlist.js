@@ -4,10 +4,10 @@
 // right click (or the eraser tool) deletes. Clips can't overlap on a row.
 class Playlist {
   static BW = 28;        // px per bar
-  static RH = 32;        // px per row
+  static RH = CFG.COARSE ? 44 : 32;   // px per row
   static RULER = 18;     // px of bar numbers on top
 
-  // tools = {erase: bool}, shared with the other editors
+  // tools = {erase, pan} (getters on the shared tool state)
   constructor(canvas, project, tools) {
     this.cv = canvas; this.g = canvas.getContext('2d'); this.project = project; this.tools = tools;
     this.dirty = true; this.drag = null;
@@ -48,6 +48,7 @@ class Playlist {
   _clipAt(bar, row) { return this.project.playlist.find(c => c.row === row && bar >= c.bar && bar < c.bar + Project.CLIP_BARS); }
 
   _down(e) {
+    if (this.tools.pan) return;                      // scroll tool: let the page scroll
     const { bar, row } = this._cell(e), { project } = this;
     if (row < 0 || row >= CFG.ROWS) return;
     let clip = this._clipAt(bar, row);

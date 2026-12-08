@@ -1,9 +1,10 @@
 'use strict';
 // IndexedDB storage (structured-clone values, far beyond localStorage's ~5MB).
-//   'projects': name -> project JSON      'samples': id -> {name, data: ArrayBuffer} (uploaded audio files)
+//   'projects': name -> project JSON (keys starting with '__' are app data: autosave, window layout)      'samples': id -> {name, data: ArrayBuffer} (uploaded audio files)
 // Only persists things by key; what they contain is app.js's and Project's business.
 class ProjectStore {
   static AUTOSAVE = '__autosave__';
+  static LAYOUT = '__layout__';
 
   constructor(dbName = 'midiweb') {
     this.db = new Promise((resolve, reject) => {
@@ -29,7 +30,7 @@ class ProjectStore {
   put(name, data) { return this._run('projects', 'readwrite', s => s.put(data, name)); }
   get(name) { return this._run('projects', 'readonly', s => s.get(name)); }
   delete(name) { return this._run('projects', 'readwrite', s => s.delete(name)); }
-  async list() { return (await this._run('projects', 'readonly', s => s.getAllKeys())).filter(k => k !== ProjectStore.AUTOSAVE).sort(); }
+  async list() { return (await this._run('projects', 'readonly', s => s.getAllKeys())).filter(k => !k.startsWith('__')).sort(); }
 
   putSample(id, rec) { return this._run('samples', 'readwrite', s => s.put(rec, id)); }
   getSample(id) { return this._run('samples', 'readonly', s => s.get(id)); }

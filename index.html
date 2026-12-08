@@ -2,91 +2,118 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#20242c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MIDI">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>MIDI Web Sequencer</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <button id="play">▶ Play</button>
-  <button id="mode" title="Pattern: 선택한 패턴 반복 / Song: 플레이리스트 순서대로">Pattern</button>
-  <label>BPM <input id="bpm" type="number" value="120" min="30" max="300"></label>
-  <span class="tools" role="group" aria-label="실행 취소">
-    <button id="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소">↶</button><button id="redo" title="다시 실행 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="다시 실행">↷</button>
-  </span>
-  <span class="tools" role="group" aria-label="편집 도구">
-    <button id="toolDraw" class="on" title="그리기 (좌클릭 = 추가)">✏</button><button id="toolErase" title="지우기 (좌클릭 = 삭제, 우클릭은 항상 삭제)">🗑</button>
-  </span>
-  <label>Snap
-    <select id="snap">
-      <option value="4">1/4</option><option value="2">1/8</option>
-      <option value="1" selected>1/16</option><option value="0.5">1/32</option>
-    </select>
-  </label>
-  <label>Zoom <input id="zoom" type="range" min="8" max="48" value="24"></label>
-  <button id="export">Export .mid</button>
-  <label>Project <input id="pname" type="text" placeholder="이름" maxlength="60"></label>
-  <button id="save">Save</button>
-  <select id="plist" aria-label="저장된 프로젝트"></select>
-  <button id="load">Load</button>
-  <button id="del">Delete</button>
-  <small id="dbstat"></small>
-  <small id="midistat"></small>
-  <small>Space = 재생/정지</small>
+  <div class="hdr-main">
+    <button id="play">▶ Play</button>
+    <button id="mode" title="Pattern: 선택한 패턴 반복 / Song: 플레이리스트 순서대로">Pattern</button>
+    <label>BPM <input id="bpm" type="number" value="120" min="30" max="300" inputmode="numeric"></label>
+    <span class="tools" role="group" aria-label="실행 취소">
+      <button id="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소">↶</button><button id="redo" title="다시 실행 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="다시 실행">↷</button>
+    </span>
+    <span class="tools" role="group" aria-label="편집 도구">
+      <button data-tool="draw" class="on" title="그리기: 클릭/탭 = 노트 추가" aria-label="그리기 도구">✏</button>
+      <button data-tool="erase" title="지우기: 클릭/탭 = 삭제 (마우스 우클릭은 항상 삭제)" aria-label="지우기 도구">🗑</button>
+      <button data-tool="select" title="선택: 탭 = 노트 선택, 드래그 = 영역 선택" aria-label="선택 도구">⬚</button>
+      <button data-tool="pan" title="스크롤: 손가락으로 화면 이동 (편집 안 함)" aria-label="스크롤 도구">✋</button>
+    </span>
+  </div>
+  <div class="hdr-wins" role="group" aria-label="창 열기/닫기">
+    <span id="wintoggles"></span>
+    <button id="winreset" title="창 배치를 처음 상태로">⟲ 배치 초기화</button>
+  </div>
 </header>
 
-<section class="patbar">
-  <label>Pattern <select id="patsel"></select></label>
-  <input id="patname" type="text" maxlength="40" aria-label="패턴 이름">
-  <button id="patadd" title="새 패턴">+ New</button>
-  <button id="patclone">Duplicate</button>
-  <button id="patdel">Delete</button>
-  <select id="addch" aria-label="채널 추가">
-    <option value="">+ 채널 추가…</option>
-    <option value="synth">Synth</option>
-    <option value="0">Kick</option><option value="1">Snare</option><option value="2">HiHat</option><option value="3">Clap</option>
-    <option value="sample">오디오 샘플 업로드…</option>
-  </select>
-  <input id="samplefile" type="file" accept="audio/*" hidden>
-</section>
-
-<section class="rackwrap">
-  <div>
-    <h3>Channel Rack <small>좌클릭/드래그 = 노트 찍기 · 우클릭/드래그 = 삭제 · 채널 이름 클릭 = 피아노 롤에서 편집</small></h3>
+<main id="desk">
+  <section class="win" id="win-rack" data-title="🥁 Channel Rack" data-label="채널" data-icon="🥁">
+    <div class="patbar">
+      <label>Pattern <select id="patsel"></select></label>
+      <input id="patname" type="text" maxlength="40" aria-label="패턴 이름">
+      <button id="patadd" title="새 패턴">+ New</button>
+      <button id="patclone">Duplicate</button>
+      <button id="patdel">Delete</button>
+      <select id="addch" aria-label="채널 추가">
+        <option value="">+ 채널 추가…</option>
+        <option value="synth">Synth</option>
+        <option value="0">Kick</option><option value="1">Snare</option><option value="2">HiHat</option><option value="3">Clap</option>
+        <option value="sample">오디오 샘플 업로드…</option>
+      </select>
+      <input id="samplefile" type="file" accept="audio/*" hidden>
+    </div>
+    <p class="help">좌클릭/드래그 = 노트 찍기 · 우클릭/드래그 = 삭제 · 채널 이름 클릭 = 선택, 더블클릭 = 피아노 롤 열기</p>
     <div id="rack"></div>
-  </div>
-  <div class="synth" id="synth"><h3>Synth</h3>
-    <label>Wave <select id="wave"><option>sawtooth</option><option>square</option><option>triangle</option><option>sine</option></select></label><br>
-    <label>Attack <input id="a" type="range" min="0.001" max="1" step="0.001" value="0.01"></label><br>
-    <label>Decay <input id="d" type="range" min="0.01" max="1" step="0.01" value="0.15"></label><br>
-    <label>Sustain <input id="s" type="range" min="0" max="1" step="0.01" value="0.6"></label><br>
-    <label>Release <input id="r" type="range" min="0.01" max="2" step="0.01" value="0.2"></label>
-  </div>
-</section>
+  </section>
 
-<section>
-  <h3>Playlist <small>빈 칸 클릭 = 선택한 패턴 배치 · 드래그 = 이동 · 우클릭 = 삭제 · Song 모드에서 재생</small></h3>
-  <div id="plwrap"><canvas id="playlist"></canvas></div>
-</section>
+  <section class="win" id="win-synth" data-title="🎛 Synth" data-label="신스" data-icon="🎛">
+    <div class="synth" id="synth">
+      <label>Wave <select id="wave"><option>sawtooth</option><option>square</option><option>triangle</option><option>sine</option></select></label>
+      <label>Attack <input id="a" type="range" min="0.001" max="1" step="0.001" value="0.01"></label>
+      <label>Decay <input id="d" type="range" min="0.01" max="1" step="0.01" value="0.15"></label>
+      <label>Sustain <input id="s" type="range" min="0" max="1" step="0.01" value="0.6"></label>
+      <label>Release <input id="r" type="range" min="0.01" max="2" step="0.01" value="0.2"></label>
+      <p class="help">선택한 신스 채널의 음색입니다.</p>
+    </div>
+  </section>
 
-<section>
-  <h3>Piano Roll <small>클릭 = 선택 · Ctrl/Shift+클릭·드래그 = 여러 개 선택</small></h3>
-  <div class="rolltools">
-    <button id="act-selectAll" title="전체 선택 (Ctrl+A)">전체 선택</button>
-    <button id="act-copy" title="복사 (Ctrl+C)">복사</button>
-    <button id="act-cut" title="잘라내기 (Ctrl+X)">잘라내기</button>
-    <button id="act-paste" title="붙여넣기 (Ctrl+V) · 마우스가 마지막으로 있던 위치에 붙습니다">붙여넣기</button>
-    <button id="act-deleteSelected" title="삭제 (Delete)">삭제</button>
-  </div>
-  <div id="rollrow">
-    <div id="keyswrap"><canvas id="keys" aria-label="피아노 건반"></canvas></div>
-    <div id="rollwrap"><canvas id="roll"></canvas></div>
-  </div>
-  <div id="velrow">
-    <div id="velspacer"></div>
-    <div id="velwrap"><canvas id="vel"></canvas></div>
-  </div>
-</section>
+  <section class="win" id="win-playlist" data-title="🗂 Playlist" data-label="플레이리스트" data-short="곡 배치" data-icon="🗂">
+    <p class="help">빈 칸 클릭 = 선택한 패턴 배치 · 드래그 = 이동 · 우클릭 = 삭제 · 상단 Song 버튼으로 재생</p>
+    <div id="plwrap"><canvas id="playlist"></canvas></div>
+  </section>
+
+  <section class="win" id="win-roll" data-title="🎹 Piano Roll" data-label="피아노 롤" data-icon="🎹">
+    <div class="rolltools">
+      <label>Snap
+        <select id="snap">
+          <option value="4">1/4</option><option value="2">1/8</option>
+          <option value="1" selected>1/16</option><option value="0.5">1/32</option>
+        </select>
+      </label>
+      <label>Zoom <input id="zoom" type="range" min="8" max="48" value="24"></label>
+      <button id="act-selectAll" title="전체 선택 (Ctrl+A)">전체</button>
+      <button id="act-copy" title="복사 (Ctrl+C)">복사</button>
+      <button id="act-cut" title="잘라내기 (Ctrl+X)">잘라내기</button>
+      <button id="act-paste" title="붙여넣기 (Ctrl+V) · 마우스가 마지막으로 있던 위치에 붙습니다">붙여넣기</button>
+      <button id="act-deleteSelected" title="삭제 (Delete)">삭제</button>
+    </div>
+    <div id="rollrow">
+      <div id="keyswrap"><canvas id="keys" aria-label="피아노 건반"></canvas></div>
+      <div id="rollwrap"><canvas id="roll"></canvas></div>
+    </div>
+    <div id="velrow">
+      <div id="velspacer"></div>
+      <div id="velwrap"><canvas id="vel"></canvas></div>
+    </div>
+  </section>
+
+  <section class="win" id="win-project" data-title="💾 Project" data-label="프로젝트" data-icon="💾">
+    <div class="projform">
+      <label>Project <input id="pname" type="text" placeholder="이름" maxlength="60"></label>
+      <button id="save">Save</button>
+      <select id="plist" aria-label="저장된 프로젝트"></select>
+      <button id="load">Load</button>
+      <button id="del">Delete</button>
+      <button id="export">Export .mid</button>
+    </div>
+    <p><small id="dbstat"></small></p>
+    <p><small id="midistat"></small></p>
+    <p class="help">Space = 재생/정지 · Ctrl+Z/Y = 실행 취소/다시 실행 · 피아노 롤: Ctrl+A/C/X/V, Delete, Esc<br>
+    ✋ 스크롤 상태에서는 화면만 움직입니다. 노트를 찍으려면 ✏ 를 고르세요.<br>
+    iPhone은 무음 스위치가 켜져 있으면 소리가 나지 않을 수 있어요.</p>
+  </section>
+</main>
+
+<nav id="tabs" aria-label="화면 전환"></nav>
 
 <!-- plain scripts, loaded in dependency order (works from file:// too) -->
 <script src="js/config.js"></script>
@@ -98,6 +125,7 @@
 <script src="js/pattern-bar.js"></script>
 <script src="js/piano-roll.js"></script>
 <script src="js/playlist.js"></script>
+<script src="js/window-manager.js"></script>
 <script src="js/midi-file.js"></script>
 <script src="js/midi-input.js"></script>
 <script src="js/project-store.js"></script>

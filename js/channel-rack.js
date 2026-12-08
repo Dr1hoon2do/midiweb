@@ -2,7 +2,7 @@
 // Channel list. Each row: select, mute, volume, delete and a step row (64 steps = the whole pattern).
 // Steps are just a quick view/editor of the channel's notes: left-click (or drag) adds notes, right-click (or drag) deletes.
 class ChannelRack {
-  // hooks = {onSelect(), onChange(), onRemove(id), isErase()}
+  // hooks = {onSelect(), onChange(), onRemove(id), isErase(), onOpenRoll()}
   constructor(container, project, engine, hooks) {
     this.root = container; this.project = project; this.engine = engine; this.hooks = hooks;
     this.rows = new Map();                           // channel id -> step buttons
@@ -25,7 +25,10 @@ class ChannelRack {
 
     const name = document.createElement('button');
     name.className = 'chname'; name.textContent = ch.name; name.title = ch.name;
-    name.onclick = () => { project.selChannel = ch.id; this.render(); hooks.onSelect(); };
+    name.onclick = e => {                              // click selects, double click also opens the piano roll
+      project.selChannel = ch.id; this.render(); hooks.onSelect();
+      if (e.detail >= 2) hooks.onOpenRoll();
+    };
 
     const mute = document.createElement('button');
     mute.textContent = 'M'; mute.title = '뮤트'; mute.className = 'mute' + (ch.mute ? ' on' : '');
@@ -59,13 +62,19 @@ class ChannelRack {
         if (e.buttons & 2 || (e.buttons & 1 && this.hooks.isErase())) this._remove(ch, i, b);
         else if (e.buttons & 1) this._add(ch, i, b);
       };
-      b.onpointerdown = paint;
-      b.onpointerenter = paint;
-      b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
+      // Mouse: press and drag-over paint. Touch: only a tap counts, so scrolling the long row never adds notes.
+      let touched = false;
+      b.onpointerdown = e => { touched = e.pointerType === 'touch'; if (!touched) paint(e); };
+      b.onpointerenter = e => { if (e.pointerType !== 'touch') paint(e); };
+      b.onclick = () => { if (touched) this.hooks.isErase() ? this._remove(ch, i, b) : this._add(ch, i, b); };
+      b.onkeydown = e => { touched = false; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
       return b;
     });
     this.rows.set(ch.id, btns);
-    row.append(head, ...btns);
+    const steps = document.createElement('div');       // own element so phones can put it under the header line
+    steps.className = 'steps';
+    steps.append(...btns);
+    row.append(head, steps);
     return row;
   }
 
