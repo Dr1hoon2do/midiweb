@@ -2,7 +2,7 @@
 // Channel list. Each row: select, mute, volume, delete and a step row (64 steps = the whole pattern).
 // Steps are just a quick view/editor of the channel's notes: left-click (or drag) adds notes, right-click (or drag) deletes.
 class ChannelRack {
-  // hooks = {onSelect(), onChange(), onRemove(id)}
+  // hooks = {onSelect(), onChange(), onRemove(id), isErase()}
   constructor(container, project, engine, hooks) {
     this.root = container; this.project = project; this.engine = engine; this.hooks = hooks;
     this.rows = new Map();                           // channel id -> step buttons
@@ -55,8 +55,12 @@ class ChannelRack {
       b.className = 'st' + (i % 4 === 0 ? ' q' : '') + (i % 16 === 0 && i ? ' bar' : '');
       b.setAttribute('aria-label', `${ch.name} step ${i + 1}`);
       b.oncontextmenu = e => e.preventDefault();
-      b.onpointerdown = e => { if (e.button === 0) this._add(ch, i, b); else if (e.button === 2) this._remove(ch, i, b); };
-      b.onpointerenter = e => { if (e.buttons & 1) this._add(ch, i, b); else if (e.buttons & 2) this._remove(ch, i, b); };   // drag to paint / erase
+      const paint = e => {                           // used for press and for dragging over steps
+        if (e.buttons & 2 || (e.buttons & 1 && this.hooks.isErase())) this._remove(ch, i, b);
+        else if (e.buttons & 1) this._add(ch, i, b);
+      };
+      b.onpointerdown = paint;
+      b.onpointerenter = paint;
       b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
       return b;
     });

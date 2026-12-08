@@ -9,7 +9,11 @@
 <body>
 <header>
   <button id="play">▶ Play</button>
+  <button id="mode" title="Pattern: 선택한 패턴 반복 / Song: 플레이리스트 순서대로">Pattern</button>
   <label>BPM <input id="bpm" type="number" value="120" min="30" max="300"></label>
+  <span class="tools" role="group" aria-label="편집 도구">
+    <button id="toolDraw" class="on" title="그리기 (좌클릭 = 추가)">✏</button><button id="toolErase" title="지우기 (좌클릭 = 삭제, 우클릭은 항상 삭제)">🗑</button>
+  </span>
   <label>Snap
     <select id="snap">
       <option value="4">1/4</option><option value="2">1/8</option>
@@ -38,7 +42,9 @@
     <option value="">+ 채널 추가…</option>
     <option value="synth">Synth</option>
     <option value="0">Kick</option><option value="1">Snare</option><option value="2">HiHat</option><option value="3">Clap</option>
+    <option value="sample">오디오 샘플 업로드…</option>
   </select>
+  <input id="samplefile" type="file" accept="audio/*" hidden>
 </section>
 
 <section class="rackwrap">
@@ -53,6 +59,11 @@
     <label>Sustain <input id="s" type="range" min="0" max="1" step="0.01" value="0.6"></label><br>
     <label>Release <input id="r" type="range" min="0.01" max="2" step="0.01" value="0.2"></label>
   </div>
+</section>
+
+<section>
+  <h3>Playlist <small>빈 칸 클릭 = 선택한 패턴 배치 · 드래그 = 이동 · 우클릭 = 삭제 · Song 모드에서 재생</small></h3>
+  <div id="plwrap"><canvas id="playlist"></canvas></div>
 </section>
 
 <section>
@@ -76,6 +87,7 @@
 <script src="js/channel-rack.js"></script>
 <script src="js/pattern-bar.js"></script>
 <script src="js/piano-roll.js"></script>
+<script src="js/playlist.js"></script>
 <script src="js/midi-file.js"></script>
 <script src="js/midi-input.js"></script>
 <script src="js/project-store.js"></script>

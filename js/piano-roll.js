@@ -5,7 +5,7 @@
 // drag a note to move it, drag its right edge to resize, right click deletes.
 class PianoRoll {
   // els = {roll, vel, keys, rollWrap, velWrap, keysWrap}
-  // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange()}
+  // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange(), isErase() -> eraser tool active}
   constructor(els, ctl, engine) {
     this.ctl = ctl; this.engine = engine;
     this.rollCv = els.roll; this.velCv = els.vel; this.keysCv = els.keys;
@@ -148,7 +148,7 @@ class PianoRoll {
     cv.onpointerdown = e => {
       if (!this.ctl.getChannel()) return;
       const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this;
-      if (e.button === 2) {                        // right click deletes
+      if (e.button === 2 || this.ctl.isErase()) {  // right click (or eraser tool) deletes
         if (n) { this.notes.splice(this.notes.indexOf(n), 1); this.dirty = true; this.ctl.onChange(); }
         return;
       }

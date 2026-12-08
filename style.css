@@ -40,3 +40,6 @@ h3{margin:0 0 6px;font-size:11px;letter-spacing:.1em;color:#7d8798;text-transfor
 #velwrap{overflow:hidden;height:84px;flex:1;min-width:0;background:#111;border:1px solid #000;border-top:0}
 canvas{display:block;touch-action:none}
 small{color:#7d8798}
+#plwrap{overflow-x:auto;background:#111;border:1px solid #000}
+.tools{display:flex;gap:2px}
+.tools button.on,#mode.song{background:#d9822b;color:#000}

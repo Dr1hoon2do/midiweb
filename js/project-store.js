@@ -1,29 +1,36 @@
 'use strict';
-// IndexedDB key-value store for projects (structured-clone values, no size cap like localStorage's ~5MB).
-// Only knows how to persist objects by name; what a project contains is app.js's business.
+// IndexedDB storage (structured-clone values, far beyond localStorage's ~5MB).
+//   'projects': name -> project JSON      'samples': id -> {name, data: ArrayBuffer} (uploaded audio files)
+// Only persists things by key; what they contain is app.js's and Project's business.
 class ProjectStore {
   static AUTOSAVE = '__autosave__';
 
   constructor(dbName = 'midiweb') {
     this.db = new Promise((resolve, reject) => {
       if (!window.indexedDB) return reject(new Error('IndexedDB 미지원'));
-      const req = indexedDB.open(dbName, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('projects');
+      const req = indexedDB.open(dbName, 2);        // v1 had only 'projects'; v2 adds 'samples'
+      req.onupgradeneeded = () => {
+        for (const n of ['projects', 'samples']) if (!req.result.objectStoreNames.contains(n)) req.result.createObjectStore(n);
+      };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
+      req.onblocked = () => reject(new Error('다른 탭을 닫고 새로고침하세요'));
     });
   }
 
-  _run(mode, fn) {
+  _run(store, mode, fn) {
     return this.db.then(db => new Promise((resolve, reject) => {
-      const tx = db.transaction('projects', mode), req = fn(tx.objectStore('projects'));
+      const tx = db.transaction(store, mode), req = fn(tx.objectStore(store));
       tx.oncomplete = () => resolve(req.result);
       tx.onerror = tx.onabort = () => reject(tx.error);
     }));
   }
 
-  put(name, data) { return this._run('readwrite', s => s.put(data, name)); }
-  get(name) { return this._run('readonly', s => s.get(name)); }
-  delete(name) { return this._run('readwrite', s => s.delete(name)); }
-  async list() { return (await this._run('readonly', s => s.getAllKeys())).filter(k => k !== ProjectStore.AUTOSAVE).sort(); }
+  put(name, data) { return this._run('projects', 'readwrite', s => s.put(data, name)); }
+  get(name) { return this._run('projects', 'readonly', s => s.get(name)); }
+  delete(name) { return this._run('projects', 'readwrite', s => s.delete(name)); }
+  async list() { return (await this._run('projects', 'readonly', s => s.getAllKeys())).filter(k => k !== ProjectStore.AUTOSAVE).sort(); }
+
+  putSample(id, rec) { return this._run('samples', 'readwrite', s => s.put(rec, id)); }
+  getSample(id) { return this._run('samples', 'readonly', s => s.get(id)); }
 }

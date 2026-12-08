@@ -6,6 +6,7 @@ const project = new Project();
 const engine = new AudioEngine();
 const store = new ProjectStore();
 const scheduler = new Scheduler(engine, project);
+const tools = { erase: false };                      // shared by every editor: left click adds, or deletes in erase mode
 const say = msg => { $('dbstat').textContent = msg; };
 const dbFail = e => say('저장소 오류: ' + (e?.message || e));
 
@@ -15,23 +16,26 @@ const roll = new PianoRoll(
     getNotes: () => project.selChannel != null ? project.notes(project.selPattern, project.selChannel) : null,
     getChannel: () => project.channel(project.selChannel),
     onChange: () => rack.sync(),
+    isErase: () => tools.erase,
   }, engine);
 
 const synthPanel = new SynthPanel(project, $('synth'));
 const rack = new ChannelRack($('rack'), project, engine, {
   onSelect: () => { synthPanel.load(); roll.dirty = true; },
   onChange: () => { roll.dirty = true; },
+  isErase: () => tools.erase,
   onRemove: id => {
     if (!confirm(`"${project.channel(id).name}" 채널을 삭제할까요? (모든 패턴의 노트도 함께 삭제됩니다)`)) return;
     project.removeChannel(id); refreshAll();
   },
 });
 const patBar = new PatternBar(project, { sel: $('patsel'), name: $('patname'), add: $('patadd'), clone: $('patclone'), del: $('patdel') }, () => refreshAll());
+const playlist = new Playlist($('playlist'), project, tools);
 new MidiInput(engine, project, $('midistat'));
 
 // Everything that depends on the project's structure or selection.
 function refreshAll() {
-  rack.render(); patBar.render(); synthPanel.load(); roll.dirty = true;
+  rack.render(); patBar.render(); synthPanel.load(); roll.dirty = playlist.dirty = true;
 }
 
 /* ----- transport ----- */
@@ -47,6 +51,16 @@ addEventListener('keydown', e => {
 });
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => engine.resume());   // browsers start audio muted until a gesture
 
+$('mode').onclick = () => {
+  project.mode = project.mode === 'song' ? 'pattern' : 'song';
+  $('mode').textContent = project.mode === 'song' ? 'Song' : 'Pattern';
+  $('mode').classList.toggle('song', project.mode === 'song');
+  roll.dirty = playlist.dirty = true;
+};
+for (const [id, erase] of [['toolDraw', false], ['toolErase', true]]) $(id).onclick = () => {
+  tools.erase = erase;
+  $('toolDraw').classList.toggle('on', !erase); $('toolErase').classList.toggle('on', erase);
+};
 $('bpm').oninput = e => { project.bpm = clamp(+e.target.value || 120, 30, 300); };
 $('zoom').oninput = e => roll.setZoom(+e.target.value);
 $('snap').onchange = e => roll.setSnap(+e.target.value);
@@ -55,15 +69,41 @@ $('export').onclick = () => MidiFile.download(project);
 $('addch').onchange = e => {
   const v = e.target.value; e.target.value = '';
   if (v === '') return;
+  if (v === 'sample') { $('samplefile').click(); return; }
   const ch = v === 'synth' ? project.addChannel('synth') : project.addChannel('drum', { kind: +v });
   project.selChannel = ch.id; refreshAll();
 };
+
+/* ----- uploaded audio samples ----- */
+const MAX_SAMPLE = 50e6;                             // bytes per file
+$('samplefile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';   // reset so the same file can be picked again
+  if (!file) return;
+  if (!file.type.startsWith('audio/')) return say('오디오 파일만 올릴 수 있습니다');
+  if (file.size > MAX_SAMPLE) return say('파일은 50MB 이하만 가능합니다');
+  try {
+    const data = await file.arrayBuffer(), id = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    await engine.loadSample(id, data);               // decode first: a file that can't be decoded never reaches the DB
+    await store.putSample(id, { name: file.name, data });
+    const ch = project.addChannel('sample', { sampleId: id, name: file.name.replace(/\.[^.]+$/, '').slice(0, 40) });
+    project.selChannel = ch.id; refreshAll(); say(`"${file.name}" 추가됨`);
+  } catch (err) { say('샘플을 불러오지 못했습니다: ' + (err?.message || '지원하지 않는 형식')); }
+};
+
+// Decode the samples a loaded project refers to (the audio itself lives in IndexedDB, not in the project).
+function loadSamples() {
+  for (const ch of project.channels) if (ch.type === 'sample' && !engine.buffers.has(ch.sampleId))
+    store.getSample(ch.sampleId)
+      .then(rec => rec ? engine.loadSample(ch.sampleId, rec.data) : say(`샘플 파일을 찾을 수 없습니다: ${ch.name}`))
+      .catch(err => say(`샘플 오류 (${ch.name}): ${err?.message || err}`));
+}
 
 (function frame() {
   const pos = scheduler.position();
   const step = pos && project.mode !== 'song' ? pos.step : null;
   rack.highlight(step ?? -1);
   roll.render(step == null ? null : step + pos.frac);
+  playlist.render(pos && project.mode === 'song' ? (pos.step + pos.frac) / 16 : null);   // playhead in bars
   requestAnimationFrame(frame);
 })();
 
@@ -71,7 +111,7 @@ $('addch').onchange = e => {
 function setState(s) {
   project.load(s);
   $('bpm').value = project.bpm;
-  refreshAll();
+  refreshAll(); loadSamples();
 }
 
 async function refreshList() {

@@ -1,0 +1,76 @@
+'use strict';
+// Arrangement timeline: pattern clips on rows of bars (Canvas). Edits project.playlist in place.
+// Left click on empty space places the selected pattern, drag a clip to move it,
+// right click (or the eraser tool) deletes. Clips can't overlap on a row.
+class Playlist {
+  static BW = 28;        // px per bar
+  static RH = 32;        // px per row
+  static RULER = 18;     // px of bar numbers on top
+
+  // tools = {erase: bool}, shared with the other editors
+  constructor(canvas, project, tools) {
+    this.cv = canvas; this.g = canvas.getContext('2d'); this.project = project; this.tools = tools;
+    this.dirty = true; this.drag = null;
+    canvas.width = CFG.BARS * Playlist.BW;
+    canvas.height = Playlist.RULER + CFG.ROWS * Playlist.RH;
+    canvas.oncontextmenu = e => e.preventDefault();
+    canvas.onpointerdown = e => this._down(e);
+    canvas.onpointermove = e => this._move(e);
+    canvas.onpointerup = () => { this.drag = null; };
+  }
+
+  // head = playhead in bars (song mode) or null.
+  render(head) {
+    if (!this.dirty && head === this._lastHead) return;
+    this._lastHead = head; this.dirty = false;
+    const { g, project } = this, { BW, RH, RULER } = Playlist, W = this.cv.width, H = this.cv.height;
+    g.clearRect(0, 0, W, H);
+    for (let r = 0; r < CFG.ROWS; r++) { g.fillStyle = r % 2 ? '#1d2027' : '#242830'; g.fillRect(0, RULER + r * RH, W, RH); }
+    g.font = '10px system-ui';
+    for (let b = 0; b <= CFG.BARS; b++) {
+      g.fillStyle = b % 4 === 0 ? '#566' : '#2e3340'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER, 1, H);
+      if (b % 4 === 0 && b < CFG.BARS) { g.fillStyle = '#9aa4b5'; g.fillText(b + 1, b * BW + 3, 12); }
+    }
+    for (const c of project.playlist) {
+      const pat = project.pattern(c.pattern), x = c.bar * BW + 1, y = RULER + c.row * RH + 2, w = Project.CLIP_BARS * BW - 2;
+      g.fillStyle = `hsl(${pat.id * 67 % 360},50%,38%)`; g.fillRect(x, y, w, RH - 4);
+      if (c.pattern === project.selPattern) { g.strokeStyle = '#fff'; g.strokeRect(x + .5, y + .5, w - 1, RH - 5); }
+      g.save(); g.beginPath(); g.rect(x, y, w, RH - 4); g.clip();
+      g.fillStyle = '#fff'; g.fillText(pat.name, x + 4, y + RH / 2 + 2); g.restore();
+    }
+    if (head != null) { g.fillStyle = '#6cf'; g.fillRect(head * BW, 0, 2, H); }
+  }
+
+  _cell(e) {
+    const r = this.cv.getBoundingClientRect(), { BW, RH, RULER } = Playlist;
+    return { bar: Math.floor((e.clientX - r.left) / BW), row: Math.floor((e.clientY - r.top - RULER) / RH) };
+  }
+  _clipAt(bar, row) { return this.project.playlist.find(c => c.row === row && bar >= c.bar && bar < c.bar + Project.CLIP_BARS); }
+
+  _down(e) {
+    const { bar, row } = this._cell(e), { project } = this;
+    if (row < 0 || row >= CFG.ROWS) return;
+    let clip = this._clipAt(bar, row);
+    if (e.button === 2 || (e.button === 0 && this.tools.erase)) {
+      if (clip) { project.playlist.splice(project.playlist.indexOf(clip), 1); this.dirty = true; }
+      return;
+    }
+    if (e.button !== 0) return;
+    if (!clip) {
+      const b = clamp(bar, 0, CFG.BARS - Project.CLIP_BARS);
+      if (!project.canPlace(null, b, row)) return;
+      clip = { pattern: project.selPattern, row, bar: b };
+      project.playlist.push(clip);
+    }
+    this.drag = { clip, dx: bar - clip.bar };
+    this.cv.setPointerCapture(e.pointerId);
+    this.dirty = true;
+  }
+
+  _move(e) {
+    if (!this.drag) return;
+    const { bar, row } = this._cell(e), { clip, dx } = this.drag;
+    const b = clamp(bar - dx, 0, CFG.BARS - Project.CLIP_BARS), r = clamp(row, 0, CFG.ROWS - 1);
+    if ((b !== clip.bar || r !== clip.row) && this.project.canPlace(clip, b, r)) { clip.bar = b; clip.row = r; this.dirty = true; }
+  }
+}
