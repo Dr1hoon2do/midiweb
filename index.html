@@ -25,12 +25,28 @@
   <button id="del">Delete</button>
   <small id="dbstat"></small>
   <small id="midistat"></small>
-  <small>Space = 재생/정지 · 클릭 = 노트 추가 · 노트 오른쪽 끝 드래그 = 길이 · 우클릭 = 삭제</small>
+  <small>Space = 재생/정지</small>
 </header>
 
-<section class="rack">
-  <div><h3>Channel Rack · Drums</h3><div id="drums"></div></div>
-  <div class="synth"><h3>Synth</h3>
+<section class="patbar">
+  <label>Pattern <select id="patsel"></select></label>
+  <input id="patname" type="text" maxlength="40" aria-label="패턴 이름">
+  <button id="patadd" title="새 패턴">+ New</button>
+  <button id="patclone">Duplicate</button>
+  <button id="patdel">Delete</button>
+  <select id="addch" aria-label="채널 추가">
+    <option value="">+ 채널 추가…</option>
+    <option value="synth">Synth</option>
+    <option value="0">Kick</option><option value="1">Snare</option><option value="2">HiHat</option><option value="3">Clap</option>
+  </select>
+</section>
+
+<section class="rackwrap">
+  <div>
+    <h3>Channel Rack <small>좌클릭/드래그 = 노트 찍기 · 우클릭/드래그 = 삭제 · 채널 이름 클릭 = 피아노 롤에서 편집</small></h3>
+    <div id="rack"></div>
+  </div>
+  <div class="synth" id="synth"><h3>Synth</h3>
     <label>Wave <select id="wave"><option>sawtooth</option><option>square</option><option>triangle</option><option>sine</option></select></label><br>
     <label>Attack <input id="a" type="range" min="0.001" max="1" step="0.001" value="0.01"></label><br>
     <label>Decay <input id="d" type="range" min="0.01" max="1" step="0.01" value="0.15"></label><br>
@@ -55,7 +71,10 @@
 <script src="js/config.js"></script>
 <script src="js/audio-engine.js"></script>
 <script src="js/scheduler.js"></script>
-<script src="js/drum-rack.js"></script>
+<script src="js/project.js"></script>
+<script src="js/synth-panel.js"></script>
+<script src="js/channel-rack.js"></script>
+<script src="js/pattern-bar.js"></script>
 <script src="js/piano-roll.js"></script>
 <script src="js/midi-file.js"></script>
 <script src="js/midi-input.js"></script>

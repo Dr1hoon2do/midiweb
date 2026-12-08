@@ -1,16 +1,20 @@
 'use strict';
-// Canvas piano roll plus velocity lane. Edits project.notes in place.
+// Canvas piano roll, piano keyboard and velocity lane for ONE channel's notes of the selected pattern.
 // Note = {p: pitch, t: start in 16th steps, d: length in steps, v: velocity 1..127}.
+// Mouse: left click adds a note, left drag on empty space paints notes end to end (never overlapping),
+// drag a note to move it, drag its right edge to resize, right click deletes.
 class PianoRoll {
   // els = {roll, vel, keys, rollWrap, velWrap, keysWrap}
-  constructor(els, notes, engine) {
-    this.notes = notes; this.engine = engine;
+  // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange()}
+  constructor(els, ctl, engine) {
+    this.ctl = ctl; this.engine = engine;
     this.rollCv = els.roll; this.velCv = els.vel; this.keysCv = els.keys;
     this.rollWrap = els.rollWrap; this.velWrap = els.velWrap; this.keysWrap = els.keysWrap;
     this.g = els.roll.getContext('2d'); this.vg = els.vel.getContext('2d'); this.kg = els.keys.getContext('2d');
-    this.hover = null;       // pitch under the pointer, highlighted on the keyboard
     this.sw = 24;            // step width in px (zoom)
     this.snap = 1;           // snap size in steps
+    this.lastLen = null;     // length of newly painted notes: last resized note, else the snap size
+    this.hover = null;       // pitch under the pointer, highlighted on the keyboard
     this.dirty = true;
     this.drag = null; this.vdrag = null;
     this.rollWrap.onscroll = () => {
@@ -23,8 +27,10 @@ class PianoRoll {
     this._resize();
   }
 
+  get notes() { return this.ctl.getNotes() ?? []; }
+
   setZoom(sw) { this.sw = sw; this._resize(); }
-  setSnap(s) { this.snap = s; }
+  setSnap(s) { this.snap = s; this.lastLen = null; }
 
   // Redraw when something changed or the playhead is moving. head = step position or null.
   render(head) {
@@ -70,11 +76,11 @@ class PianoRoll {
       if (p % 12 === 0) { g.fillStyle = '#4a5265'; g.fillRect(0, (HI - p + 1) * RH - 1, W, 1); }
     }
     this._gridLines(g, H);
+    if (this.hover != null) { g.fillStyle = 'rgba(102,204,255,.12)'; g.fillRect(0, (HI - this.hover) * RH, W, RH); }
     for (const n of this.notes) {
       g.fillStyle = `hsl(190,70%,${30 + n.v / 127 * 30}%)`;
       g.fillRect(n.t * sw, (HI - n.p) * RH + 1, n.d * sw - 1, RH - 2);
     }
-    if (this.hover != null) { g.fillStyle = 'rgba(102,204,255,.12)'; g.fillRect(0, (HI - this.hover) * RH, W, RH); }
     if (head != null) { g.fillStyle = '#6cf'; g.fillRect(head * sw, 0, 2, H); }
   }
 
@@ -105,45 +111,74 @@ class PianoRoll {
   /* ----- keyboard: click a key to hear it ----- */
   _bindKeys() {
     const cv = this.keysCv;
-    cv.onpointerdown = e => { this.hover = this._pitchAt(this._pos(e, cv)[1]); this.engine.preview(this.hover); this.dirty = true; };
+    cv.onpointerdown = e => {
+      this.hover = this._pitchAt(this._pos(e, cv)[1]); this.dirty = true;
+      const ch = this.ctl.getChannel();
+      if (ch) this.engine.preview(ch, this.hover);
+    };
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
   }
 
   /* ----- piano roll mouse editing ----- */
+  // Longest length <= len that fits at (p, t) without overlapping a note of the same pitch; 0 if blocked.
+  _fit(p, t, len) {
+    let d = len;
+    for (const n of this.notes) {
+      if (n.p !== p || n.t + n.d <= t || n.t >= t + len) continue;
+      if (n.t <= t) return 0;
+      d = Math.min(d, n.t - t);
+    }
+    return d;
+  }
+
+  // Paint mode: add a note every time the pointer reaches the end of the previous one.
+  _stamp(xStep, p) {
+    const dr = this.drag, ch = this.ctl.getChannel();
+    while (dr.next < CFG.LEN && xStep >= dr.next) {
+      const t = dr.next, d = this._fit(p, t, Math.min(dr.len, CFG.LEN - t));
+      dr.next += dr.len;
+      if (d > 0) { this.notes.push({ p, t, d, v: 100 }); this.engine.preview(ch, p); }
+    }
+  }
+
   _bindRoll() {
     const cv = this.rollCv;
     cv.oncontextmenu = e => e.preventDefault();
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
     cv.onpointerdown = e => {
+      if (!this.ctl.getChannel()) return;
       const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this;
       if (e.button === 2) {                        // right click deletes
-        if (n) { this.notes.splice(this.notes.indexOf(n), 1); this.dirty = true; }
+        if (n) { this.notes.splice(this.notes.indexOf(n), 1); this.dirty = true; this.ctl.onChange(); }
         return;
       }
+      if (e.button !== 0) return;
       if (n) this.drag = { n, mode: x > (n.t + n.d) * sw - 6 ? 'size' : 'move', dx: x / sw - n.t };
-      else {                                       // empty space: new note, drag to set length
-        const m = { p: this._pitchAt(y), t: clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap), d: snap, v: 100 };
-        this.notes.push(m);
-        this.drag = { n: m, mode: 'size' };
-        this.engine.preview(m.p);
+      else {
+        this.drag = { mode: 'paint', len: this.lastLen ?? snap, next: clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap) };
+        this._stamp(x / sw, this._pitchAt(y));
       }
       cv.setPointerCapture(e.pointerId);
       this.dirty = true;
     };
     cv.onpointermove = e => {
-      const [x, y] = this._pos(e, cv), hp = this._pitchAt(y);
-      if (hp !== this.hover) { this.hover = hp; this.dirty = true; }
+      const [x, y] = this._pos(e, cv), p = this._pitchAt(y);
+      if (p !== this.hover) { this.hover = p; this.dirty = true; }
       if (!this.drag) return;
       const { n, mode, dx } = this.drag, { sw, snap } = this;
-      if (mode === 'size') n.d = clamp(Math.round((x / sw - n.t) / snap) * snap, snap, CFG.LEN - n.t);
+      if (mode === 'paint') this._stamp(x / sw, p);
+      else if (mode === 'size') n.d = clamp(Math.round((x / sw - n.t) / snap) * snap, snap, CFG.LEN - n.t);
       else {
         n.t = clamp(Math.round((x / sw - dx) / snap) * snap, 0, CFG.LEN - n.d);
-        const p = this._pitchAt(y);
-        if (p !== n.p) { n.p = p; this.engine.preview(p, n.v); }
+        if (p !== n.p) { n.p = p; this.engine.preview(this.ctl.getChannel(), p, n.v); }
       }
       this.dirty = true;
     };
-    cv.onpointerup = () => { this.drag = null; };
+    cv.onpointerup = () => {
+      if (this.drag?.mode === 'size') this.lastLen = this.drag.n.d;   // next painted notes use this length
+      if (this.drag) this.ctl.onChange();
+      this.drag = null;
+    };
   }
 
   /* ----- velocity lane ----- */

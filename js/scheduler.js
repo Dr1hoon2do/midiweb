@@ -1,10 +1,9 @@
 'use strict';
-// Transport: lookahead scheduler that plays a project through an AudioEngine.
+// Transport: lookahead scheduler that plays a Project through an AudioEngine.
 // Timing is based on AudioContext time, not setTimeout, so UI work can't make beats drift.
 class Scheduler {
-  // project = {notes, grid}; getBpm() is read every step so tempo changes apply live
-  constructor(engine, project, getBpm) {
-    this.engine = engine; this.project = project; this.getBpm = getBpm;
+  constructor(engine, project) {
+    this.engine = engine; this.project = project;
     this.playing = false;
     this._step = 0; this._nextT = 0; this._timer = 0; this._q = [];
   }
@@ -25,6 +24,7 @@ class Scheduler {
   toggle() { this.playing ? this.stop() : this.start(); return this.playing; }
 
   // Playhead for the UI: {step, frac} of what is audible right now, or null when stopped.
+  // step is a step of the current loop: of the pattern in pattern mode, of the song in song mode.
   position() {
     if (!this.playing) return null;
     const now = this.engine.now, q = this._q;
@@ -36,14 +36,17 @@ class Scheduler {
   _tick() {
     const { engine, project } = this;
     while (this._nextT < engine.now + 0.1) {
-      const step = this._step, t = this._nextT, sd = 60 / this.getBpm() / 4;
-      project.grid.forEach((row, k) => row[step % 16] && engine.drum(k, t));
-      for (const n of project.notes) if (n.t >= step && n.t < step + 1) {
-        const w = t + (n.t - step) * sd;
-        engine.voice(n.p, n.v / 127, w)(w + n.d * sd);
-      }
+      const loop = project.loopSteps(), step = this._step % loop, t = this._nextT, sd = 60 / project.bpm / 4;
+      for (const { pattern, local } of project.activeAt(step))
+        for (const ch of project.channels) {
+          if (ch.mute) continue;
+          for (const n of pattern.notes[ch.id] ?? []) if (n.t >= local && n.t < local + 1) {
+            const w = t + (n.t - local) * sd;
+            engine.play(ch, n, w, n.d * sd);
+          }
+        }
       this._q.push({ t, step, sd });
-      this._nextT += sd; this._step = (step + 1) % CFG.LEN;
+      this._nextT += sd; this._step = (step + 1) % loop;
     }
   }
 }

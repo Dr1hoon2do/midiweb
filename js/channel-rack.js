@@ -1,0 +1,102 @@
+'use strict';
+// Channel list. Each row: select, mute, volume, delete and a step row (64 steps = the whole pattern).
+// Steps are just a quick view/editor of the channel's notes: left-click (or drag) adds notes, right-click (or drag) deletes.
+class ChannelRack {
+  // hooks = {onSelect(), onChange(), onRemove(id)}
+  constructor(container, project, engine, hooks) {
+    this.root = container; this.project = project; this.engine = engine; this.hooks = hooks;
+    this.rows = new Map();                           // channel id -> step buttons
+    this.cur = -1;
+  }
+
+  render() {
+    const { project } = this;
+    this.rows.clear(); this.cur = -1;
+    this.root.replaceChildren(...project.channels.map(ch => this._row(ch)));
+    this.sync();
+  }
+
+  _row(ch) {
+    const { project, hooks } = this;
+    const row = document.createElement('div');
+    row.className = 'chrow' + (ch.id === project.selChannel ? ' sel' : '');
+    const head = document.createElement('div');
+    head.className = 'chhead';
+
+    const name = document.createElement('button');
+    name.className = 'chname'; name.textContent = ch.name; name.title = ch.name;
+    name.onclick = () => { project.selChannel = ch.id; this.render(); hooks.onSelect(); };
+
+    const mute = document.createElement('button');
+    mute.textContent = 'M'; mute.title = '뮤트'; mute.className = 'mute' + (ch.mute ? ' on' : '');
+    mute.onclick = () => { ch.mute = !ch.mute; mute.classList.toggle('on', ch.mute); };
+
+    const vol = document.createElement('input');
+    vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.01; vol.value = ch.vol; vol.title = '볼륨';
+    vol.oninput = () => { ch.vol = +vol.value; };
+
+    const del = document.createElement('button');
+    del.textContent = '×'; del.title = '채널 삭제'; del.setAttribute('aria-label', `${ch.name} 삭제`);
+    del.onclick = () => hooks.onRemove(ch.id);
+
+    head.append(name, mute, vol);
+    if (ch.type === 'sample') {
+      const gate = document.createElement('label');
+      gate.title = '노트 길이에 맞춰 자르기'; gate.className = 'gate';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = ch.gate; cb.onchange = () => { ch.gate = cb.checked; };
+      gate.append(cb, 'Gate');
+      head.append(gate);
+    }
+    head.append(del);
+
+    const btns = Array.from({ length: CFG.LEN }, (_, i) => {
+      const b = document.createElement('button');
+      b.className = 'st' + (i % 4 === 0 ? ' q' : '') + (i % 16 === 0 && i ? ' bar' : '');
+      b.setAttribute('aria-label', `${ch.name} step ${i + 1}`);
+      b.oncontextmenu = e => e.preventDefault();
+      b.onpointerdown = e => { if (e.button === 0) this._add(ch, i, b); else if (e.button === 2) this._remove(ch, i, b); };
+      b.onpointerenter = e => { if (e.buttons & 1) this._add(ch, i, b); else if (e.buttons & 2) this._remove(ch, i, b); };   // drag to paint / erase
+      b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
+      return b;
+    });
+    this.rows.set(ch.id, btns);
+    row.append(head, ...btns);
+    return row;
+  }
+
+  _notes(ch) { return this.project.notes(this.project.selPattern, ch.id); }
+
+  _add(ch, i, b) {
+    const notes = this._notes(ch);
+    if (notes.some(n => Math.floor(n.t) === i)) return;           // already has a note here
+    notes.push({ p: 60, t: i, d: 1, v: 100 });
+    b.classList.add('on');
+    this.engine.preview(ch, 60);
+    this.hooks.onChange();
+  }
+
+  _remove(ch, i, b) {
+    const notes = this._notes(ch), keep = notes.filter(n => Math.floor(n.t) !== i);
+    if (keep.length === notes.length) return;
+    notes.splice(0, notes.length, ...keep);
+    b.classList.remove('on');
+    this.hooks.onChange();
+  }
+
+  // Refresh step buttons from the selected pattern's notes (after piano roll edits, pattern switch, load).
+  sync() {
+    const pat = this.project.pattern(this.project.selPattern);
+    for (const [id, btns] of this.rows) {
+      const starts = new Set((pat.notes[id] ?? []).map(n => Math.floor(n.t)));
+      btns.forEach((b, i) => b.classList.toggle('on', starts.has(i)));
+    }
+  }
+
+  // Highlight the playing step (0..63), or -1 for none.
+  highlight(col) {
+    if (col === this.cur) return;
+    for (const btns of this.rows.values()) { btns[this.cur]?.classList.remove('cur'); btns[col]?.classList.add('cur'); }
+    this.cur = col;
+  }
+}

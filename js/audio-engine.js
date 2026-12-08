@@ -1,24 +1,45 @@
 'use strict';
-// Sound generation only: synth voices and synthesized drums. Knows nothing about UI or timing.
+// Sound generation only: synth voices, synthesized drums and sample playback.
+// Takes a channel + note and makes sound; knows nothing about UI or timing.
 class AudioEngine {
-  // getSynth() -> {wave, A, D, S, R}, read at every note start
-  constructor(getSynth) {
-    this.getSynth = getSynth;
+  static SAMPLE_ROOT = 60;                          // MIDI pitch at which a sample plays at its original speed
+
+  constructor() {
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.8;
     this.master.connect(this.ctx.destination);
     this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
     this.noiseBuf.getChannelData(0).forEach((_, i, a) => a[i] = Math.random() * 2 - 1);
+    this.buffers = new Map();                       // sampleId -> decoded AudioBuffer
   }
 
   get now() { return this.ctx.currentTime; }
   resume() { return this.ctx.resume(); }
 
-  // Starts a note at time t. Returns release(endTime).
+  // Decodes encoded audio (wav/mp3/ogg...). Rejects when the browser can't decode it.
+  async loadSample(id, data) {
+    this.buffers.set(id, await this.ctx.decodeAudioData(data.slice(0)));   // slice: decoding may detach the buffer
+  }
+
+  // Plays note n={p,v} on a channel at time t for dur seconds.
+  play(ch, n, t, dur) {
+    const vel = n.v / 127 * ch.vol;
+    if (ch.type === 'synth') this.voice(n.p, vel, t, ch.synth)(t + dur);
+    else if (ch.type === 'drum') this.drum(ch.kind, t, vel);       // drums ignore pitch
+    else this._sample(ch, n.p, vel, t, dur);
+  }
+
+  // Short audition (piano roll clicks, keyboard clicks).
+  preview(ch, pitch, v = 100) {
+    this.resume();
+    this.play(ch, { p: pitch, v }, this.now, 0.2);
+  }
+
+  // Starts a held synth note at time t. Returns release(endTime).
   // shortcut: no voice limit, add voice stealing if CPU spikes with dense chords.
-  voice(pitch, vel, t) {
-    const { ctx } = this, { wave, A, D, S, R } = this.getSynth();
+  voice(pitch, vel, t, { wave, A, D, S, R }) {
+    const { ctx } = this;
     const o = ctx.createOscillator(), e = ctx.createGain();
     o.type = wave;
     o.frequency.value = 440 * 2 ** ((pitch - 69) / 12);
@@ -35,37 +56,48 @@ class AudioEngine {
     };
   }
 
-  // Short audition of a note (piano roll clicks).
-  preview(pitch, vel = 100) {
-    this.resume();
-    this.voice(pitch, vel / 127, this.now)(this.now + 0.2);
+  // Pitch shifts by playback speed, so higher notes are also shorter (no time-stretching).
+  _sample(ch, pitch, vel, t, dur) {
+    const buf = this.buffers.get(ch.sampleId);
+    if (!buf) return;                               // not decoded (yet / missing): stay silent
+    const { ctx } = this, s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = buf;
+    s.playbackRate.value = 2 ** ((pitch - AudioEngine.SAMPLE_ROOT) / 12);
+    g.gain.value = vel;
+    s.connect(g).connect(this.master);
+    s.start(t);
+    if (ch.gate) {                                  // cut at the note's end with a short fade
+      g.gain.setValueAtTime(vel, t + dur);
+      g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+      s.stop(t + dur + 0.03);
+    }
   }
 
-  drum(k, t) {
+  drum(k, t, vol = 1) {
     const { ctx } = this;
     if (k === 0) {                                  // kick: pitch-dropping sine
       const o = ctx.createOscillator(), e = ctx.createGain();
       o.frequency.setValueAtTime(150, t);
       o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
-      e.gain.setValueAtTime(1, t);
+      e.gain.setValueAtTime(vol, t);
       e.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
       o.connect(e).connect(this.master); o.start(t); o.stop(t + 0.4);
     } else if (k === 1) {                           // snare: noise + tone
-      this._noise(t, 0.2, 'highpass', 1000, 0.6);
+      this._noise(t, 0.2, 'highpass', 1000, 0.6 * vol);
       const o = ctx.createOscillator(), e = ctx.createGain();
       o.type = 'triangle'; o.frequency.value = 180;
-      e.gain.setValueAtTime(0.5, t);
+      e.gain.setValueAtTime(0.5 * vol, t);
       e.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
       o.connect(e).connect(this.master); o.start(t); o.stop(t + 0.12);
-    } else if (k === 2) this._noise(t, 0.05, 'highpass', 7000, 0.4);   // hi-hat
-    else this._noise(t, 0.15, 'bandpass', 1500, 0.8);                  // clap
+    } else if (k === 2) this._noise(t, 0.05, 'highpass', 7000, 0.4 * vol);   // hi-hat
+    else this._noise(t, 0.15, 'bandpass', 1500, 0.8 * vol);                  // clap
   }
 
   _noise(t, dur, type, freq, vol) {
     const { ctx } = this;
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), e = ctx.createGain();
     s.buffer = this.noiseBuf; f.type = type; f.frequency.value = freq;
-    e.gain.setValueAtTime(vol, t);
+    e.gain.setValueAtTime(Math.max(vol, 0.001), t);
     e.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f).connect(e).connect(this.master);
     s.start(t); s.stop(t + dur);

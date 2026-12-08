@@ -12,15 +12,27 @@ input[type=text]{width:120px;background:#2e3440;color:#e6ebf2;border:1px solid #
 label{display:flex;align-items:center;gap:6px}
 section{padding:8px 12px;border-bottom:1px solid #000}
 h3{margin:0 0 6px;font-size:11px;letter-spacing:.1em;color:#7d8798;text-transform:uppercase}
-.rack{display:flex;flex-wrap:wrap;gap:24px}
-.drumrow{display:flex;align-items:center;gap:3px;margin-bottom:3px}
-.drumrow b{width:52px;font-weight:600}
-.st{width:22px;height:26px;padding:0;background:#2a2f3a;border:1px solid #3a4150}
+.patbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rackwrap{display:flex;flex-wrap:wrap;gap:24px}
+.rackwrap>div:first-child{flex:1;min-width:0}
+#rack{overflow-x:auto;padding-bottom:6px}
+.chrow{display:flex;align-items:center;margin-bottom:3px;width:max-content}
+.chhead{position:sticky;left:0;z-index:1;display:flex;align-items:center;gap:4px;width:250px;padding-right:6px;background:#16181d}
+.chrow.sel .chhead{background:#262c3a}
+.chname{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.chrow.sel .chname{border-color:#6cf}
+.chhead input[type=range]{width:56px}
+.chhead button{padding:2px 7px}
+.mute.on{background:#b33;border-color:#e66}
+.gate{font-size:11px;gap:2px}
+.st{width:16px;height:24px;padding:0;background:#2a2f3a;border:1px solid #3a4150;border-radius:2px}
 .st.q{background:#343a48}
+.st.bar{margin-left:8px}
 .st.on{background:#e0a030;border-color:#ffd37a}
 .st.cur{outline:2px solid #6cf}
 .synth label{margin:3px 0}
 .synth input[type=range]{width:110px}
+.synth.off{opacity:.4}
 #rollrow,#velrow{display:flex}
 #keyswrap{overflow:hidden;width:64px;flex:none;background:#111;border:1px solid #000;border-right:0}
 #rollwrap{overflow:auto;height:420px;flex:1;min-width:0;background:#111;border:1px solid #000}
