@@ -70,11 +70,25 @@ function togglePlay() {
   roll.dirty = true;
 }
 $('play').onclick = togglePlay;
+// Shortcuts must work wherever the focus happens to be, except while typing in a text field.
+const typing = el => el.isContentEditable || el.tagName === 'TEXTAREA' ||
+  (el.tagName === 'INPUT' && !['range', 'checkbox', 'button', 'file'].includes(el.type));
+// A button/select the user reached with Tab keeps its own Space/Enter behaviour (keyboard accessibility).
+const keyboardFocused = el => /^(BUTTON|SELECT)$/.test(el.tagName) && el.matches(':focus-visible');
+
+// A mouse/touch click must not leave focus on the control, or Space and the other shortcuts would act on
+// that control instead of the app. (e.detail is 0 for keyboard-triggered clicks, so Tab users are unaffected.)
+document.addEventListener('click', e => {
+  const c = e.target.closest('button, input[type=range], input[type=checkbox]');
+  if (c && e.detail > 0) c.blur();
+});
+document.addEventListener('change', e => { if (e.target.matches('select')) e.target.blur(); });   // after picking an option
+
 addEventListener('keydown', e => {
-  if (e.code === 'Space' && !/INPUT|SELECT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); togglePlay(); }
+  if (e.code === 'Space' && !typing(e.target) && !keyboardFocused(e.target)) { e.preventDefault(); togglePlay(); }
 });
 addEventListener('keydown', e => {                   // piano roll shortcuts; plain text fields keep their own Ctrl+A/C/X/V
-  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (typing(e.target)) return;
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
