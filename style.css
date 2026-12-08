@@ -43,3 +43,4 @@ small{color:#7d8798}
 #plwrap{overflow-x:auto;background:#111;border:1px solid #000}
 .tools{display:flex;gap:2px}
 .tools button.on,#mode.song{background:#d9822b;color:#000}
+.rolltools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}

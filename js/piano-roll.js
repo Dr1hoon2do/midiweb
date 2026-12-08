@@ -3,6 +3,8 @@
 // Note = {p: pitch, t: start in 16th steps, d: length in steps, v: velocity 1..127}.
 // Mouse: left click adds a note, left drag on empty space paints notes end to end (never overlapping),
 // drag a note to move it, drag its right edge to resize, right click deletes.
+// Selection: click a note, Ctrl/Shift+click adds or removes, Ctrl/Shift+drag on empty space boxes notes in.
+// Selected notes move together. Keys: Ctrl+A select all, Ctrl+C/X/V copy/cut/paste, Delete, Esc (see handleKey).
 class PianoRoll {
   // els = {roll, vel, keys, rollWrap, velWrap, keysWrap}
   // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange(), isErase() -> eraser tool active}
@@ -17,6 +19,9 @@ class PianoRoll {
     this.hover = null;       // pitch under the pointer, highlighted on the keyboard
     this.dirty = true;
     this.drag = null; this.vdrag = null;
+    this.sel = new Set();    // selected notes (may hold notes of other channels/patterns; they simply don't show)
+    this.clip = null;        // clipboard: copied notes, kept across channels and patterns
+    this.ptr = 0;            // last pointer position in steps, where Ctrl+V pastes
     this.rollWrap.onscroll = () => {
       this.velWrap.scrollLeft = this.rollWrap.scrollLeft;
       this.keysWrap.scrollTop = this.rollWrap.scrollTop;     // keyboard follows vertical scroll only
@@ -78,8 +83,15 @@ class PianoRoll {
     this._gridLines(g, H);
     if (this.hover != null) { g.fillStyle = 'rgba(102,204,255,.12)'; g.fillRect(0, (HI - this.hover) * RH, W, RH); }
     for (const n of this.notes) {
-      g.fillStyle = `hsl(190,70%,${30 + n.v / 127 * 30}%)`;
+      const on = this.sel.has(n);
+      g.fillStyle = on ? `hsl(45,95%,${45 + n.v / 127 * 20}%)` : `hsl(190,70%,${30 + n.v / 127 * 30}%)`;
       g.fillRect(n.t * sw, (HI - n.p) * RH + 1, n.d * sw - 1, RH - 2);
+      if (on) { g.strokeStyle = '#fff'; g.strokeRect(n.t * sw + .5, (HI - n.p) * RH + 1.5, n.d * sw - 2, RH - 3); }
+    }
+    const m = this.drag?.mode === 'marquee' ? this.drag : null;
+    if (m) {
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.strokeStyle = '#fff';
+      g.fillRect(m.x0, m.y0, m.x - m.x0, m.y - m.y0); g.strokeRect(m.x0 + .5, m.y0 + .5, m.x - m.x0, m.y - m.y0);
     }
     if (head != null) { g.fillStyle = '#6cf'; g.fillRect(head * sw, 0, 2, H); }
   }
@@ -147,14 +159,24 @@ class PianoRoll {
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
     cv.onpointerdown = e => {
       if (!this.ctl.getChannel()) return;
-      const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this;
+      const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this, multi = e.ctrlKey || e.metaKey || e.shiftKey;
       if (e.button === 2 || this.ctl.isErase()) {  // right click (or eraser tool) deletes
-        if (n) { this.notes.splice(this.notes.indexOf(n), 1); this.dirty = true; this.ctl.onChange(); }
+        if (n) { this._remove([n]); this.ctl.onChange(); }
         return;
       }
       if (e.button !== 0) return;
-      if (n) this.drag = { n, mode: x > (n.t + n.d) * sw - 6 ? 'size' : 'move', dx: x / sw - n.t };
-      else {
+      if (n && multi) { this.sel.has(n) ? this.sel.delete(n) : this.sel.add(n); this.dirty = true; return; }
+      if (n) {
+        if (!this.sel.has(n)) this.sel = new Set([n]);        // clicking an unselected note selects just it
+        const group = this._selected();
+        this.drag = { n, mode: x > (n.t + n.d) * sw - 6 && group.length === 1 ? 'size' : 'move', dx: x / sw - n.t,
+          orig: new Map(group.map(g => [g, { t: g.t, p: g.p }])), n0: { t: n.t, p: n.p },
+          minT: Math.min(...group.map(g => g.t)), maxEnd: Math.max(...group.map(g => g.t + g.d)),
+          minP: Math.min(...group.map(g => g.p)), maxP: Math.max(...group.map(g => g.p)) };
+      } else if (multi) {                                    // box select
+        this.drag = { mode: 'marquee', x0: x, y0: y, x, y, base: e.shiftKey ? new Set(this.sel) : new Set() };
+      } else {
+        this.sel.clear();
         this.drag = { mode: 'paint', len: this.lastLen ?? snap, next: clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap) };
         this._stamp(x / sw, this._pitchAt(y));
       }
@@ -162,23 +184,99 @@ class PianoRoll {
       this.dirty = true;
     };
     cv.onpointermove = e => {
-      const [x, y] = this._pos(e, cv), p = this._pitchAt(y);
+      const [x, y] = this._pos(e, cv), p = this._pitchAt(y), { sw, snap } = this;
+      this.ptr = x / sw;
       if (p !== this.hover) { this.hover = p; this.dirty = true; }
-      if (!this.drag) return;
-      const { n, mode, dx } = this.drag, { sw, snap } = this;
-      if (mode === 'paint') this._stamp(x / sw, p);
-      else if (mode === 'size') n.d = clamp(Math.round((x / sw - n.t) / snap) * snap, snap, CFG.LEN - n.t);
-      else {
-        n.t = clamp(Math.round((x / sw - dx) / snap) * snap, 0, CFG.LEN - n.d);
-        if (p !== n.p) { n.p = p; this.engine.preview(this.ctl.getChannel(), p, n.v); }
+      const d = this.drag;
+      if (!d) return;
+      if (d.mode === 'paint') this._stamp(x / sw, p);
+      else if (d.mode === 'marquee') this._marquee(d, x, y);
+      else if (d.mode === 'size') d.n.d = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, CFG.LEN - d.n.t);
+      else {                                                 // move the whole selection by the same offset
+        const dt = clamp(Math.round((x / sw - d.dx) / snap) * snap - d.n0.t, -d.minT, CFG.LEN - d.maxEnd);
+        const dp = clamp(p - d.n0.p, CFG.LO - d.minP, CFG.HI - d.maxP);
+        const moved = d.n.p !== d.n0.p + dp;
+        for (const [g, o] of d.orig) { g.t = o.t + dt; g.p = o.p + dp; }
+        if (moved) this.engine.preview(this.ctl.getChannel(), d.n.p, d.n.v);
       }
       this.dirty = true;
     };
     cv.onpointerup = () => {
       if (this.drag?.mode === 'size') this.lastLen = this.drag.n.d;   // next painted notes use this length
-      if (this.drag) this.ctl.onChange();
-      this.drag = null;
+      if (this.drag && this.drag.mode !== 'marquee') this.ctl.onChange();
+      this.drag = null; this.dirty = true;
     };
+  }
+
+  _marquee(d, x, y) {
+    d.x = x; d.y = y;
+    const [l, r] = [Math.min(d.x0, x), Math.max(d.x0, x)], [t, b] = [Math.min(d.y0, y), Math.max(d.y0, y)], { sw } = this;
+    this.sel = new Set(d.base);
+    for (const n of this.notes) {
+      const ny = (CFG.HI - n.p) * CFG.RH;
+      if (n.t * sw < r && (n.t + n.d) * sw > l && ny < b && ny + CFG.RH > t) this.sel.add(n);
+    }
+  }
+
+  /* ----- selection and clipboard ----- */
+  _selected() { return this.notes.filter(n => this.sel.has(n)); }
+
+  _remove(list) {
+    const notes = this.notes, gone = new Set(list);
+    notes.splice(0, notes.length, ...notes.filter(n => !gone.has(n)));
+    list.forEach(n => this.sel.delete(n));
+    this.dirty = true;
+  }
+
+  selectAll() { this.sel = new Set(this.notes); this.dirty = true; }
+  clearSelection() { this.sel.clear(); this.dirty = true; }
+
+  copy() {
+    const list = this._selected();
+    if (list.length) this.clip = list.map(n => ({ ...n }));
+    return list.length > 0;
+  }
+
+  cut() {
+    if (!this.copy()) return false;
+    this._remove(this._selected()); this.ctl.onChange();
+    return true;
+  }
+
+  deleteSelected() {
+    const list = this._selected();
+    if (!list.length) return false;
+    this._remove(list); this.ctl.onChange();
+    return true;
+  }
+
+  // Pastes at the last pointer position (snapped), keeping pitches. Notes that would overlap an existing
+  // note of the same pitch are skipped. The pasted notes become the selection.
+  paste() {
+    if (!this.clip || !this.ctl.getChannel()) return false;
+    const base = Math.min(...this.clip.map(n => n.t)), span = Math.max(...this.clip.map(n => n.t + n.d)) - base;
+    const at = clamp(Math.round(this.ptr / this.snap) * this.snap, 0, Math.max(0, CFG.LEN - span));
+    const added = [];
+    for (const c of this.clip) {
+      const note = { ...c, t: at + c.t - base };
+      if (this._fit(note.p, note.t, note.d) === note.d) { this.notes.push(note); added.push(note); }
+    }
+    if (added.length) this.sel = new Set(added);            // everything skipped (pasted onto itself): keep the selection
+    this.dirty = true; this.ctl.onChange();
+    return true;
+  }
+
+  // Keyboard shortcuts. Returns true when the key was used (caller then cancels the browser default).
+  handleKey(e) {
+    if (!this.ctl.getChannel()) return false;
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && k === 'a') { this.selectAll(); return true; }
+    if (mod && k === 'c') return this.copy();
+    if (mod && k === 'x') return this.cut();
+    if (mod && k === 'v') return this.paste();
+    if (k === 'delete' || k === 'backspace') return this.deleteSelected();
+    if (k === 'escape') { this.clearSelection(); return true; }
+    return false;
   }
 
   /* ----- velocity lane ----- */

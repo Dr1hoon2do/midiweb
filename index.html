@@ -67,7 +67,14 @@
 </section>
 
 <section>
-  <h3>Piano Roll</h3>
+  <h3>Piano Roll <small>클릭 = 선택 · Ctrl/Shift+클릭·드래그 = 여러 개 선택</small></h3>
+  <div class="rolltools">
+    <button id="act-selectAll" title="전체 선택 (Ctrl+A)">전체 선택</button>
+    <button id="act-copy" title="복사 (Ctrl+C)">복사</button>
+    <button id="act-cut" title="잘라내기 (Ctrl+X)">잘라내기</button>
+    <button id="act-paste" title="붙여넣기 (Ctrl+V) · 마우스가 마지막으로 있던 위치에 붙습니다">붙여넣기</button>
+    <button id="act-deleteSelected" title="삭제 (Delete)">삭제</button>
+  </div>
   <div id="rollrow">
     <div id="keyswrap"><canvas id="keys" aria-label="피아노 건반"></canvas></div>
     <div id="rollwrap"><canvas id="roll"></canvas></div>

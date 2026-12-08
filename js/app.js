@@ -49,6 +49,11 @@ $('play').onclick = togglePlay;
 addEventListener('keydown', e => {
   if (e.code === 'Space' && !/INPUT|SELECT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); togglePlay(); }
 });
+addEventListener('keydown', e => {                   // piano roll shortcuts; plain text fields keep their own Ctrl+A/C/X/V
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (roll.handleKey(e)) e.preventDefault();
+});
+for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) $('act-' + act).onclick = () => roll[act]();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => engine.resume());   // browsers start audio muted until a gesture
 
 $('mode').onclick = () => {
