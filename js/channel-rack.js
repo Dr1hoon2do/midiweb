@@ -19,6 +19,7 @@ class ChannelRack {
   _row(ch) {
     const { project, hooks } = this;
     const row = document.createElement('div');
+    row.style.setProperty('--c', hueOf(ch.id));
     row.className = 'chrow' + (ch.id === project.selChannel ? ' sel' : '');
     const head = document.createElement('div');
     head.className = 'chhead';

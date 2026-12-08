@@ -8,10 +8,13 @@ const CFG = {
   LEN: 64,                          // pattern length in 16th-note steps (4 bars)
   LO: 36, HI: 83,                   // piano roll pitch range (C3..B6 in FL naming, MIDI 60 = C5)
   RH: COARSE ? 20 : 12,             // piano roll row height in px
-  VELH: COARSE ? 60 : 84,           // velocity lane height in px
   KEYW: 64,                         // piano keyboard width in px
   ROWS: 6, BARS: 32,                // playlist: tracks and length in bars (a pattern clip is LEN/16 = 4 bars)
   DRUMS: ['Kick', 'Snare', 'HiHat', 'Clap'],
   DRUM_NOTE: [36, 38, 42, 39],      // General MIDI drum notes, used on export
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+// Colour per channel / pattern (stable, from its id) and FL-style note names (MIDI 60 = C5).
+const hueOf = id => (id * 67) % 360;
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const noteName = p => NOTE_NAMES[p % 12] + Math.floor(p / 12);

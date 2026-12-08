@@ -14,7 +14,7 @@ class WindowManager {
     this.wins = new Map(); this.z = 1; this.active = null;
     this.mq = matchMedia('(max-width: 900px)'); this.mobile = this.mq.matches;
     desk.querySelectorAll('.win').forEach(el => this._build(el, toggles, tabs));
-    this.active = this.wins.keys().next().value;
+    this.active = 'rack';                         // phone: start on the channel rack
     this.resetLayout(false);
     this.mq.onchange = e => { this.mobile = e.matches; this.applyAll(); };
     addEventListener('resize', () => { this._fit(); this.applyAll(); });
@@ -71,12 +71,14 @@ class WindowManager {
 
   resetLayout(notify = true) {
     const W = this.desk.clientWidth || 1200, H = this.desk.clientHeight || 700, g = 8;
-    const topH = Math.round(H * 0.30), midH = Math.round(H * 0.17), rackW = Math.round(W * 0.62);
+    const pw = WindowManager.MIN_W, X = pw + 2 * g, RW = W - X - g;          // patterns panel on the left, the rest to its right
+    const topH = Math.round(H * 0.30), midH = Math.round(H * 0.17), rackW = Math.round(RW * 0.62);
     const set = (id, x, y, w, h, open = true) => Object.assign(this.wins.get(id), { x, y, w, h, open, min: false, max: false });
-    set('rack', g, g, rackW, topH);
-    set('synth', rackW + 2 * g, g, Math.max(WindowManager.MIN_W, W - rackW - 3 * g), topH);
-    set('playlist', g, topH + 2 * g, W - 2 * g, midH);
-    set('roll', g, topH + midH + 3 * g, W - 2 * g, Math.max(220, H - topH - midH - 4 * g));
+    set('patterns', g, g, pw, H - 2 * g);
+    set('rack', X, g, rackW, topH);
+    set('synth', X + rackW + g, g, Math.max(WindowManager.MIN_W, RW - rackW - g), topH);
+    set('playlist', X, topH + 2 * g, RW, midH);
+    set('roll', X, topH + midH + 3 * g, RW, Math.max(220, H - topH - midH - 4 * g));
     set('project', Math.max(g, W - 360), topH + 2 * g, 350, 300, false);
     this._fit(); this.applyAll();
     if (notify) this.onChange();
@@ -84,11 +86,12 @@ class WindowManager {
 
   /* ----- save / restore ----- */
   toJSON() {
-    return { v: 1, wins: Object.fromEntries([...this.wins].map(([id, w]) => [id, { x: w.x, y: w.y, w: w.w, h: w.h, open: w.open, min: w.min, max: w.max }])) };
+    return { v: 2, wins: Object.fromEntries([...this.wins].map(([id, w]) => [id, { x: w.x, y: w.y, w: w.w, h: w.h, open: w.open, min: w.min, max: w.max }])) };
   }
 
   // Layout comes from disk: ignore unknown windows and non-numbers, then keep everything on screen.
   restore(s) {
+    if (s?.v !== 2) return;                         // older layouts predate the patterns window
     for (const [id, v] of Object.entries(s?.wins ?? {})) {
       const w = this.wins.get(id);
       if (!w || !v) continue;

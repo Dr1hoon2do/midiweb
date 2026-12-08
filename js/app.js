@@ -22,13 +22,15 @@ $('winreset').onclick = () => wm.resetLayout();
 store.get(ProjectStore.LAYOUT).then(s => s && wm.restore(s)).catch(dbFail);
 
 const roll = new PianoRoll(
-  { roll: $('roll'), vel: $('vel'), keys: $('keys'), rollWrap: $('rollwrap'), velWrap: $('velwrap'), keysWrap: $('keyswrap') },
+  { roll: $('roll'), keys: $('keys'), rollWrap: $('rollwrap'), keysWrap: $('keyswrap') },
   {
     getNotes: () => project.selChannel != null ? project.notes(project.selPattern, project.selChannel) : null,
     getChannel: () => project.channel(project.selChannel),
     onChange: () => rack.sync(),
     tool: () => tools.mode,
+    onNoteDetail: (n, x, y) => noteDlg.open(n, x, y),
   }, engine);
+const noteDlg = new NoteDialog(roll);
 
 const synthPanel = new SynthPanel(project, $('synth'));
 const rack = new ChannelRack($('rack'), project, engine, {
@@ -41,7 +43,7 @@ const rack = new ChannelRack($('rack'), project, engine, {
     project.removeChannel(id); refreshAll();
   },
 });
-const patBar = new PatternBar(project, { sel: $('patsel'), name: $('patname'), add: $('patadd'), clone: $('patclone'), del: $('patdel') }, () => refreshAll());
+const patList = new PatternList(project, { list: $('patlist'), add: $('patadd'), clone: $('patclone') }, () => refreshAll());
 const playlist = new Playlist($('playlist'), project, tools);
 // canvases draw nothing while their window is hidden or being resized: redraw when their size changes
 const sizeWatcher = new ResizeObserver(() => { roll.dirty = playlist.dirty = true; });
@@ -59,17 +61,17 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 
 // Everything that depends on the project's structure or selection.
 function refreshAll() {
-  rack.render(); patBar.render(); synthPanel.load(); roll.dirty = playlist.dirty = true;
+  $('curpat').textContent = project.pattern(project.selPattern).name; noteDlg.close(); rack.render(); patList.render(); synthPanel.load(); roll.dirty = playlist.dirty = true;
 }
 
 /* ----- transport ----- */
 function togglePlay() {
   const on = scheduler.toggle();
   $('play').classList.toggle('on', on);
-  $('play').textContent = on ? '■ Stop' : '▶ Play';
   roll.dirty = true;
 }
 $('play').onclick = togglePlay;
+$('stop').onclick = () => { if (scheduler.playing) togglePlay(); };
 // Shortcuts must work wherever the focus happens to be, except while typing in a text field.
 const typing = el => el.isContentEditable || el.tagName === 'TEXTAREA' ||
   (el.tagName === 'INPUT' && !['range', 'checkbox', 'button', 'file'].includes(el.type));
@@ -97,12 +99,13 @@ addEventListener('keydown', e => {                   // piano roll shortcuts; pl
 for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) $('act-' + act).onclick = () => roll[act]();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => engine.resume());   // browsers start audio muted until a gesture
 
-$('mode').onclick = () => {
-  project.mode = project.mode === 'song' ? 'pattern' : 'song';
-  $('mode').textContent = project.mode === 'song' ? 'Song' : 'Pattern';
-  $('mode').classList.toggle('song', project.mode === 'song');
+function setMode(m) {
+  project.mode = m;
+  for (const k of ['pattern', 'song']) { $('mode-' + k).classList.toggle('on', k === m); $('mode-' + k).setAttribute('aria-pressed', k === m); }
   roll.dirty = playlist.dirty = true;
-};
+}
+$('mode-pattern').onclick = () => setMode('pattern'); $('mode-song').onclick = () => setMode('song');
+$('dragmode').onchange = e => roll.setDragMode(e.target.value);
 function setTool(mode) {
   tools.mode = mode;
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === mode));

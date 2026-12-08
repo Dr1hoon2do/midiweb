@@ -25,20 +25,20 @@ class Playlist {
     this._lastHead = head; this.dirty = false;
     const { g, project } = this, { BW, RH, RULER } = Playlist, W = this.cv.width, H = this.cv.height;
     g.clearRect(0, 0, W, H);
-    for (let r = 0; r < CFG.ROWS; r++) { g.fillStyle = r % 2 ? '#1d2027' : '#242830'; g.fillRect(0, RULER + r * RH, W, RH); }
+    for (let r = 0; r < CFG.ROWS; r++) { g.fillStyle = r % 2 ? '#2a2f35' : '#31373d'; g.fillRect(0, RULER + r * RH, W, RH); }
     g.font = '10px system-ui';
     for (let b = 0; b <= CFG.BARS; b++) {
-      g.fillStyle = b % 4 === 0 ? '#566' : '#2e3340'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER, 1, H);
+      g.fillStyle = b % 4 === 0 ? '#0f1316' : '#232830'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER, 1, H);
       if (b % 4 === 0 && b < CFG.BARS) { g.fillStyle = '#9aa4b5'; g.fillText(b + 1, b * BW + 3, 12); }
     }
     for (const c of project.playlist) {
       const pat = project.pattern(c.pattern), x = c.bar * BW + 1, y = RULER + c.row * RH + 2, w = Project.CLIP_BARS * BW - 2;
-      g.fillStyle = `hsl(${pat.id * 67 % 360},50%,38%)`; g.fillRect(x, y, w, RH - 4);
+      g.fillStyle = `hsl(${hueOf(pat.id)},55%,40%)`; g.fillRect(x, y, w, RH - 4);
       if (c.pattern === project.selPattern) { g.strokeStyle = '#fff'; g.strokeRect(x + .5, y + .5, w - 1, RH - 5); }
       g.save(); g.beginPath(); g.rect(x, y, w, RH - 4); g.clip();
       g.fillStyle = '#fff'; g.fillText(pat.name, x + 4, y + RH / 2 + 2); g.restore();
     }
-    if (head != null) { g.fillStyle = '#6cf'; g.fillRect(head * BW, 0, 2, H); }
+    if (head != null) { g.fillStyle = '#ff9a2e'; g.fillRect(head * BW, 0, 2, H); }
   }
 
   _cell(e) {
