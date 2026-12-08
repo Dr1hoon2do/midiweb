@@ -11,7 +11,7 @@ const engine = new AudioEngine(() => ({
 const scheduler = new Scheduler(engine, project, bpm);
 const rack = new DrumRack($('drums'), project.grid, engine);
 const roll = new PianoRoll(
-  { roll: $('roll'), vel: $('vel'), rollWrap: $('rollwrap'), velWrap: $('velwrap') }, project.notes, engine);
+  { roll: $('roll'), vel: $('vel'), keys: $('keys'), rollWrap: $('rollwrap'), velWrap: $('velwrap'), keysWrap: $('keyswrap') }, project.notes, engine);
 new MidiInput(engine, $('midistat'));
 
 function togglePlay() {

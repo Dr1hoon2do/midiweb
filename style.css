@@ -21,7 +21,10 @@ h3{margin:0 0 6px;font-size:11px;letter-spacing:.1em;color:#7d8798;text-transfor
 .st.cur{outline:2px solid #6cf}
 .synth label{margin:3px 0}
 .synth input[type=range]{width:110px}
-#rollwrap{overflow:auto;height:420px;background:#111;border:1px solid #000}
-#velwrap{overflow:hidden;height:84px;background:#111;border:1px solid #000;border-top:0}
+#rollrow,#velrow{display:flex}
+#keyswrap{overflow:hidden;width:64px;flex:none;background:#111;border:1px solid #000;border-right:0}
+#rollwrap{overflow:auto;height:420px;flex:1;min-width:0;background:#111;border:1px solid #000}
+#velspacer{width:64px;flex:none}
+#velwrap{overflow:hidden;height:84px;flex:1;min-width:0;background:#111;border:1px solid #000;border-top:0}
 canvas{display:block;touch-action:none}
 small{color:#7d8798}

@@ -4,6 +4,7 @@ const CFG = {
   LEN: 64,                          // pattern length in 16th-note steps (4 bars)
   LO: 36, HI: 83,                   // piano roll pitch range (C2..B5)
   RH: 12,                           // piano roll row height in px
+  KEYW: 64,                         // piano keyboard width in px
   DRUMS: ['Kick', 'Snare', 'HiHat', 'Clap'],
   DRUM_NOTE: [36, 38, 42, 39],      // General MIDI drum notes, used on export
 };

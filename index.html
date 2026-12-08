@@ -41,8 +41,14 @@
 
 <section>
   <h3>Piano Roll</h3>
-  <div id="rollwrap"><canvas id="roll"></canvas></div>
-  <div id="velwrap"><canvas id="vel"></canvas></div>
+  <div id="rollrow">
+    <div id="keyswrap"><canvas id="keys" aria-label="피아노 건반"></canvas></div>
+    <div id="rollwrap"><canvas id="roll"></canvas></div>
+  </div>
+  <div id="velrow">
+    <div id="velspacer"></div>
+    <div id="velwrap"><canvas id="vel"></canvas></div>
+  </div>
 </section>
 
 <!-- plain scripts, loaded in dependency order (works from file:// too) -->

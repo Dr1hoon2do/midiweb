@@ -2,17 +2,22 @@
 // Canvas piano roll plus velocity lane. Edits project.notes in place.
 // Note = {p: pitch, t: start in 16th steps, d: length in steps, v: velocity 1..127}.
 class PianoRoll {
-  // els = {roll, vel, rollWrap, velWrap}
+  // els = {roll, vel, keys, rollWrap, velWrap, keysWrap}
   constructor(els, notes, engine) {
     this.notes = notes; this.engine = engine;
-    this.rollCv = els.roll; this.velCv = els.vel;
-    this.rollWrap = els.rollWrap; this.velWrap = els.velWrap;
-    this.g = els.roll.getContext('2d'); this.vg = els.vel.getContext('2d');
+    this.rollCv = els.roll; this.velCv = els.vel; this.keysCv = els.keys;
+    this.rollWrap = els.rollWrap; this.velWrap = els.velWrap; this.keysWrap = els.keysWrap;
+    this.g = els.roll.getContext('2d'); this.vg = els.vel.getContext('2d'); this.kg = els.keys.getContext('2d');
+    this.hover = null;       // pitch under the pointer, highlighted on the keyboard
     this.sw = 24;            // step width in px (zoom)
     this.snap = 1;           // snap size in steps
     this.dirty = true;
     this.drag = null; this.vdrag = null;
-    this.rollWrap.onscroll = () => { this.velWrap.scrollLeft = this.rollWrap.scrollLeft; this.dirty = true; };
+    this.rollWrap.onscroll = () => {
+      this.velWrap.scrollLeft = this.rollWrap.scrollLeft;
+      this.keysWrap.scrollTop = this.rollWrap.scrollTop;     // keyboard follows vertical scroll only
+    };
+    this._bindKeys();
     this._bindRoll();
     this._bindVel();
     this._resize();
@@ -25,13 +30,17 @@ class PianoRoll {
   render(head) {
     if (!this.dirty && head === this._lastHead) return;
     this._lastHead = head; this.dirty = false;
-    this._drawRoll(head); this._drawVel();
+    // the roll's horizontal scrollbar shortens its viewport; match it or the keyboard drifts at the bottom
+    const h = this.rollWrap.clientHeight + 'px';
+    if (this.keysWrap.style.height !== h) { this.keysWrap.style.height = h; this.keysWrap.scrollTop = this.rollWrap.scrollTop; }
+    this._drawRoll(head); this._drawVel(); this._drawKeys();
   }
 
   /* ----- geometry ----- */
   _resize() {
     this.rollCv.width = this.velCv.width = CFG.LEN * this.sw;
-    this.rollCv.height = (CFG.HI - CFG.LO + 1) * CFG.RH;
+    this.rollCv.height = this.keysCv.height = (CFG.HI - CFG.LO + 1) * CFG.RH;
+    this.keysCv.width = CFG.KEYW;
     this.velCv.height = 84;
     this.dirty = true;
   }
@@ -65,10 +74,21 @@ class PianoRoll {
       g.fillStyle = `hsl(190,70%,${30 + n.v / 127 * 30}%)`;
       g.fillRect(n.t * sw, (HI - n.p) * RH + 1, n.d * sw - 1, RH - 2);
     }
-    g.fillStyle = '#9aa4b5'; g.font = '10px system-ui';
-    for (let p = LO; p <= HI; p++) if (p % 12 === 0)
-      g.fillText('C' + (p / 12 - 1), this.rollWrap.scrollLeft + 3, (HI - p + 1) * RH - 3);   // pinned to the left edge
+    if (this.hover != null) { g.fillStyle = 'rgba(102,204,255,.12)'; g.fillRect(0, (HI - this.hover) * RH, W, RH); }
     if (head != null) { g.fillStyle = '#6cf'; g.fillRect(head * sw, 0, 2, H); }
+  }
+
+  // Piano keys, one row per pitch, aligned with the roll rows. FL naming: MIDI 60 = C5.
+  _drawKeys() {
+    const k = this.kg, { LO, HI, RH, KEYW: W } = CFG;
+    k.font = '10px system-ui';
+    for (let p = LO; p <= HI; p++) {
+      const y = (HI - p) * RH, black = [1, 3, 6, 8, 10].includes(p % 12), on = p === this.hover;
+      k.fillStyle = on ? '#6cf' : '#e9ecf1'; k.fillRect(0, y, W, RH);          // every row starts as a white key
+      if (black) { k.fillStyle = on ? '#2b8fc9' : '#20232a'; k.fillRect(0, y + 1, W * 0.62, RH - 2); }
+      else { k.fillStyle = '#9aa1ad'; k.fillRect(0, y + RH - 1, W, 1); }
+      if (p % 12 === 0) { k.fillStyle = '#333'; k.fillText('C' + p / 12, W - 22, y + RH - 3); }
+    }
   }
 
   _drawVel() {
@@ -82,10 +102,18 @@ class PianoRoll {
     }
   }
 
+  /* ----- keyboard: click a key to hear it ----- */
+  _bindKeys() {
+    const cv = this.keysCv;
+    cv.onpointerdown = e => { this.hover = this._pitchAt(this._pos(e, cv)[1]); this.engine.preview(this.hover); this.dirty = true; };
+    cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
+  }
+
   /* ----- piano roll mouse editing ----- */
   _bindRoll() {
     const cv = this.rollCv;
     cv.oncontextmenu = e => e.preventDefault();
+    cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
     cv.onpointerdown = e => {
       const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this;
       if (e.button === 2) {                        // right click deletes
@@ -103,8 +131,10 @@ class PianoRoll {
       this.dirty = true;
     };
     cv.onpointermove = e => {
+      const [x, y] = this._pos(e, cv), hp = this._pitchAt(y);
+      if (hp !== this.hover) { this.hover = hp; this.dirty = true; }
       if (!this.drag) return;
-      const [x, y] = this._pos(e, cv), { n, mode, dx } = this.drag, { sw, snap } = this;
+      const { n, mode, dx } = this.drag, { sw, snap } = this;
       if (mode === 'size') n.d = clamp(Math.round((x / sw - n.t) / snap) * snap, snap, CFG.LEN - n.t);
       else {
         n.t = clamp(Math.round((x / sw - dx) / snap) * snap, 0, CFG.LEN - n.d);
