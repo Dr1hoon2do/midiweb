@@ -18,6 +18,12 @@
   </label>
   <label>Zoom <input id="zoom" type="range" min="8" max="48" value="24"></label>
   <button id="export">Export .mid</button>
+  <label>Project <input id="pname" type="text" placeholder="이름" maxlength="60"></label>
+  <button id="save">Save</button>
+  <select id="plist" aria-label="저장된 프로젝트"></select>
+  <button id="load">Load</button>
+  <button id="del">Delete</button>
+  <small id="dbstat"></small>
   <small id="midistat"></small>
   <small>Space = 재생/정지 · 클릭 = 노트 추가 · 노트 오른쪽 끝 드래그 = 길이 · 우클릭 = 삭제</small>
 </header>
@@ -47,6 +53,7 @@
 <script src="js/piano-roll.js"></script>
 <script src="js/midi-file.js"></script>
 <script src="js/midi-input.js"></script>
+<script src="js/project-store.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

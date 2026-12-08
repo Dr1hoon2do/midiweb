@@ -37,6 +37,58 @@ $('export').onclick = () => MidiFile.download(project, bpm());
   requestAnimationFrame(frame);
 })();
 
+/* ----- project persistence (IndexedDB) ----- */
+const SYNTH_IDS = ['wave', 'a', 'd', 's', 'r'];
+const store = new ProjectStore();
+const dbFail = e => { $('dbstat').textContent = '저장소 오류: ' + (e?.message || e); };
+
+const getState = () => ({
+  bpm: bpm(),
+  synth: Object.fromEntries(SYNTH_IDS.map(id => [id, $(id).value])),
+  notes: project.notes.map(n => ({ ...n })),
+  grid: project.grid.map(r => [...r]),
+});
+
+// Data comes from disk, so validate and clamp instead of trusting it.
+function setState(s) {
+  $('bpm').value = clamp(+s.bpm || 120, 30, 300);
+  for (const id of SYNTH_IDS) if (s.synth?.[id] != null) $(id).value = s.synth[id];
+  const notes = (Array.isArray(s.notes) ? s.notes : [])
+    .filter(n => [n?.p, n?.t, n?.d, n?.v].every(Number.isFinite))
+    .map(n => { const t = clamp(n.t, 0, CFG.LEN - 0.5); return { p: clamp(Math.round(n.p), CFG.LO, CFG.HI), t, d: clamp(n.d, 0.5, CFG.LEN - t), v: clamp(Math.round(n.v), 1, 127) }; });
+  project.notes.splice(0, project.notes.length, ...notes);
+  project.grid.forEach((row, k) => row.forEach((_, i) => row[i] = !!s.grid?.[k]?.[i]));
+  rack.sync(); roll.dirty = true;
+}
+
+async function refreshList() {
+  const names = await store.list();
+  $('plist').replaceChildren(...names.map(n => new Option(n, n)));
+}
+
+let autosaveTimer;                                   // any edit event -> save the working state 0.5s later
+for (const ev of ['pointerup', 'input', 'change', 'click'])
+  document.addEventListener(ev, () => {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => store.put(ProjectStore.AUTOSAVE, getState()).catch(dbFail), 500);
+  });
+
+$('save').onclick = () => {
+  const name = $('pname').value.trim();
+  if (!name || name === ProjectStore.AUTOSAVE) { $('dbstat').textContent = '프로젝트 이름을 입력하세요'; return; }
+  store.put(name, getState()).then(refreshList).then(() => { $('plist').value = name; $('dbstat').textContent = `"${name}" 저장됨`; }, dbFail);
+};
+$('load').onclick = () => {
+  const name = $('plist').value;
+  if (name) store.get(name).then(s => { if (s) { setState(s); $('pname').value = name; $('dbstat').textContent = `"${name}" 불러옴`; } }, dbFail);
+};
+$('del').onclick = () => {
+  const name = $('plist').value;
+  if (name && confirm(`"${name}" 프로젝트를 삭제할까요?`)) store.delete(name).then(refreshList).then(() => $('dbstat').textContent = `"${name}" 삭제됨`, dbFail);
+};
+
+store.get(ProjectStore.AUTOSAVE).then(s => s && setState(s)).then(refreshList).catch(dbFail);   // restore last session
+
 /* Self-check: open index.html#test, the page title becomes "TEST OK" (or "TEST FAIL"). */
 if (location.hash === '#test') {
   const empty = CFG.DRUMS.map(() => Array(16).fill(false));

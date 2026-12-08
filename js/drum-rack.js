@@ -28,6 +28,9 @@ class DrumRack {
     if (this.grid[k][i]) { this.engine.resume(); this.engine.drum(k, this.engine.now); }
   }
 
+  // Redraw buttons after grid was replaced from outside (project load).
+  sync() { this.btns.forEach((r, k) => r.forEach((b, i) => b.classList.toggle('on', this.grid[k][i]))); }
+
   // Highlight the playing column (0-15), or -1 for none.
   highlight(col) {
     if (col === this.cur) return;
