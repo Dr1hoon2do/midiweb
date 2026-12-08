@@ -1,0 +1,25 @@
+*{box-sizing:border-box}
+body{margin:0;background:#16181d;color:#cfd6e0;font:13px system-ui,sans-serif;user-select:none}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 12px;background:#20242c;border-bottom:1px solid #000}
+button,select,input{font:inherit}
+button,select,input[type=number]{background:#2e3440;color:#e6ebf2;border:1px solid #444c5c;border-radius:4px;padding:4px 10px}
+button{cursor:pointer}button:hover{background:#3b4252}
+#play{min-width:80px;font-weight:700}
+#play.on{background:#d9822b;color:#000}
+input[type=number]{width:64px}
+label{display:flex;align-items:center;gap:6px}
+section{padding:8px 12px;border-bottom:1px solid #000}
+h3{margin:0 0 6px;font-size:11px;letter-spacing:.1em;color:#7d8798;text-transform:uppercase}
+.rack{display:flex;flex-wrap:wrap;gap:24px}
+.drumrow{display:flex;align-items:center;gap:3px;margin-bottom:3px}
+.drumrow b{width:52px;font-weight:600}
+.st{width:22px;height:26px;padding:0;background:#2a2f3a;border:1px solid #3a4150}
+.st.q{background:#343a48}
+.st.on{background:#e0a030;border-color:#ffd37a}
+.st.cur{outline:2px solid #6cf}
+.synth label{margin:3px 0}
+.synth input[type=range]{width:110px}
+#rollwrap{overflow:auto;height:420px;background:#111;border:1px solid #000}
+#velwrap{overflow:hidden;height:84px;background:#111;border:1px solid #000;border-top:0}
+canvas{display:block;touch-action:none}
+small{color:#7d8798}

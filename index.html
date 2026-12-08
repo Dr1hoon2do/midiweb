@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MIDI Web Sequencer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="play">▶ Play</button>
+  <label>BPM <input id="bpm" type="number" value="120" min="30" max="300"></label>
+  <label>Snap
+    <select id="snap">
+      <option value="4">1/4</option><option value="2">1/8</option>
+      <option value="1" selected>1/16</option><option value="0.5">1/32</option>
+    </select>
+  </label>
+  <label>Zoom <input id="zoom" type="range" min="8" max="48" value="24"></label>
+  <button id="export">Export .mid</button>
+  <small id="midistat"></small>
+  <small>Space = 재생/정지 · 클릭 = 노트 추가 · 노트 오른쪽 끝 드래그 = 길이 · 우클릭 = 삭제</small>
+</header>
+
+<section class="rack">
+  <div><h3>Channel Rack · Drums</h3><div id="drums"></div></div>
+  <div class="synth"><h3>Synth</h3>
+    <label>Wave <select id="wave"><option>sawtooth</option><option>square</option><option>triangle</option><option>sine</option></select></label><br>
+    <label>Attack <input id="a" type="range" min="0.001" max="1" step="0.001" value="0.01"></label><br>
+    <label>Decay <input id="d" type="range" min="0.01" max="1" step="0.01" value="0.15"></label><br>
+    <label>Sustain <input id="s" type="range" min="0" max="1" step="0.01" value="0.6"></label><br>
+    <label>Release <input id="r" type="range" min="0.01" max="2" step="0.01" value="0.2"></label>
+  </div>
+</section>
+
+<section>
+  <h3>Piano Roll</h3>
+  <div id="rollwrap"><canvas id="roll"></canvas></div>
+  <div id="velwrap"><canvas id="vel"></canvas></div>
+</section>
+
+<!-- plain scripts, loaded in dependency order (works from file:// too) -->
+<script src="js/config.js"></script>
+<script src="js/audio-engine.js"></script>
+<script src="js/scheduler.js"></script>
+<script src="js/drum-rack.js"></script>
+<script src="js/piano-roll.js"></script>
+<script src="js/midi-file.js"></script>
+<script src="js/midi-input.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
