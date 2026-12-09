@@ -10,6 +10,7 @@ const scheduler = new Scheduler(engine, project);
 // paint: brush (drag stamps notes end to end); free: touch gestures (tap add, double tap delete, long press move, edge drag resize, pinch zoom); on a mouse it acts like draw.
 // pan: touches scroll the page instead of editing (default on touch screens so scrolling just works).
 const tools = { mode: 'draw', get erase() { return this.mode === 'erase'; }, get pan() { return this.mode === 'pan'; }, get free() { return this.mode === 'free'; } };
+$('build').textContent = BUILD;
 const say = msg => { $('dbstat').textContent = msg; };
 const dbFail = e => say('저장소 오류: ' + (e?.message || e));
 
