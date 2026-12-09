@@ -261,7 +261,7 @@ class PianoRoll {
 
   /* ----- free mode: finger gestures. Mouse pointers never come here (they act like the pencil). -----
      tap empty = add · tap note = select · double tap note = delete · drag empty = scroll
-     long press note + move = move · long press + release = note settings · long press empty + drag = box select
+     drag a note = move · long press a note + release = note settings · long press empty + drag = box select
      drag a note's right end = resize · two fingers = zoom */
   _isGesture(e) { return e.pointerType === 'touch' && this.ctl.tool() === 'free'; }
 
@@ -309,7 +309,8 @@ class PianoRoll {
         if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) < SLOP) return;
         clearTimeout(g.timer);
         if (g.edge) { this._startMove(g.n, g.x, () => true); g.mode = 'drag'; }   // dragging a note's right end: resize
-        else g.mode = 'scroll';                                // moved before the long press: scroll the roll
+        else if (g.n) { this._startMove(g.n, g.x, () => false); g.mode = 'drag'; }   // dragging a note moves it right away
+        else g.mode = 'scroll';                                // dragging empty space scrolls the roll
       }
       if (g.mode === 'scroll') { wrap.scrollLeft -= e.clientX - g.lx; wrap.scrollTop -= e.clientY - g.ly; g.lx = e.clientX; g.ly = e.clientY; return; }
       if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) >= SLOP) g.moved = true;
