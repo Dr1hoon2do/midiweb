@@ -55,6 +55,9 @@ class PianoRoll {
     // the roll's horizontal scrollbar shortens its viewport; match it or the keyboard drifts at the bottom
     const h = this.rollWrap.clientHeight + 'px';
     if (this.keysWrap.style.height !== h) { this.keysWrap.style.height = h; this.keysWrap.scrollTop = this.rollWrap.scrollTop; }
+    if (!this._placed && this.rollWrap.clientHeight) {             // first time visible: start around C6, not at the top of the range
+      this._placed = true; this.rollWrap.scrollTop = (CFG.HI - 76) * CFG.RH;
+    }
     this._drawRoll(head); this._drawKeys();
   }
 
@@ -265,7 +268,7 @@ class PianoRoll {
   _bindTouch(cv) {
     const fingers = new Map();                               // pointerId -> {x, y} in client px
     let g = null;                                            // single-finger state
-    const wrap = this.rollWrap, HOLD = 380, SLOP = 8;
+    const wrap = this.rollWrap, HOLD = 450, SLOP = 14;      // fingers jitter: a wobbly tap must not turn into a scroll
     const cancel = () => { clearTimeout(g?.timer); g = null; };
     cv.addEventListener('pointerdown', e => {
       if (!this._isGesture(e) || !this.ctl.getChannel()) return;
@@ -280,7 +283,7 @@ class PianoRoll {
       if (fingers.size > 2) return;
       const [x, y] = this._pos(e, cv), n = this._hit(x, y);
       g = { id: e.pointerId, cx: e.clientX, cy: e.clientY, lx: e.clientX, ly: e.clientY, x, y, n, mode: 'pending', moved: false };
-      if (n && this._onEdge(n, x)) { this._startMove(n, x, () => true); g.mode = 'drag'; return; }
+      g.edge = !!n && this._onEdge(n, x);                    // resize only once the finger drags; a quick tap there is still a tap
       g.timer = setTimeout(() => {                           // long press
         if (!g) return;
         navigator.vibrate?.(15);
@@ -304,7 +307,9 @@ class PianoRoll {
       const [x, y] = this._pos(e, cv);
       if (g.mode === 'pending') {
         if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) < SLOP) return;
-        clearTimeout(g.timer); g.mode = 'scroll';             // moved before the long press: scroll the roll
+        clearTimeout(g.timer);
+        if (g.edge) { this._startMove(g.n, g.x, () => true); g.mode = 'drag'; }   // dragging a note's right end: resize
+        else g.mode = 'scroll';                                // moved before the long press: scroll the roll
       }
       if (g.mode === 'scroll') { wrap.scrollLeft -= e.clientX - g.lx; wrap.scrollTop -= e.clientY - g.ly; g.lx = e.clientX; g.ly = e.clientY; return; }
       if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) >= SLOP) g.moved = true;
@@ -320,25 +325,26 @@ class PianoRoll {
       if (mode === 'drag') {
         if (held && !moved) { this.drag = null; this.sel = new Set([n]); this.dirty = true; this.ctl.onNoteDetail(n, e.clientX, e.clientY); }   // long press, no move: settings
         else this._endDrag();
-      } else if (mode === 'pending') this._tap(n, x, y);
+      } else if (mode === 'pending') this._tap(n, x, y, e.clientX, e.clientY);
     };
     cv.addEventListener('pointerup', e => end(e, false));
     cv.addEventListener('pointercancel', e => end(e, true));
   }
 
-  _tap(n, x, y) {
-    const now = performance.now(), ch = this.ctl.getChannel();
+  _tap(n, x, y, cx, cy) {
+    const now = performance.now(), ch = this.ctl.getChannel(), L = this.lastTap;
     this.ptr = x / this.sw;
-    if (n) {
-      if (this.lastTap?.n === n && now - this.lastTap.t < 400) { this.lastTap = null; this._remove([n]); this.ctl.onChange(); return; }   // double tap: delete
-      this.lastTap = { n, t: now }; this.sel = new Set([n]); this.dirty = true; return;
+    // double tap = a second tap soon after and near the first, even if it lands just beside a narrow note
+    if (L && now - L.t < 500 && Math.hypot(cx - L.cx, cy - L.cy) < 30 && this.notes.includes(L.n)) {
+      this.lastTap = null; this._remove([L.n]); this.ctl.onChange(); return;
     }
+    if (n) { this.lastTap = { n, t: now, cx, cy }; this.sel = new Set([n]); this.dirty = true; return; }
     this.sel.clear();
     const { snap } = this, p = this._pitchAt(y), t = clamp(Math.floor(x / this.sw / snap) * snap, 0, CFG.LEN - snap);
     const d = this._fit(p, t, Math.min(this.lastLen ?? snap, CFG.LEN - t));
     if (d <= 0) return;
     const note = { p, t, d, v: 100 };
-    this.notes.push(note); this.lastTap = { n: note, t: now };
+    this.notes.push(note); this.lastTap = { n: note, t: now, cx, cy };
     this.engine.preview(ch, p); this.dirty = true; this.ctl.onChange();
   }
 

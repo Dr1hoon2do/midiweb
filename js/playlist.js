@@ -53,9 +53,9 @@ class Playlist {
     const d = this.tapDown; this.tapDown = null;
     if (!d) return;
     const { project } = this, { bar, row } = this._cell(e), now = performance.now();
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || row < 0 || row >= CFG.ROWS) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || row < 0 || row >= CFG.ROWS) return;
     const clip = this._clipAt(bar, row);
-    if (clip && this.lastTap?.clip === clip && now - this.lastTap.t < 400) { project.playlist.splice(project.playlist.indexOf(clip), 1); this.lastTap = null; }
+    if (clip && this.lastTap?.clip === clip && now - this.lastTap.t < 500) { project.playlist.splice(project.playlist.indexOf(clip), 1); this.lastTap = null; }
     else if (clip) this.lastTap = { clip, t: now };
     else {
       const b = clamp(bar, 0, CFG.BARS - Project.CLIP_BARS);

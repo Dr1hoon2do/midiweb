@@ -17,7 +17,7 @@ const j=p.toJSON(), q=new Project(); q.load(j); assert.deepEqual(q.toJSON(),j);
 // garbage input is clamped / dropped
 q.load({v:2,bpm:9999,channels:[{id:1,type:'bad'},{id:1,type:'drum',kind:99,vol:5},{id:1,type:'sample',sampleId:7}],patterns:[{id:5,notes:{1:[{p:1,t:-5,d:999,v:999}],77:[{p:60,t:0,d:1,v:1}]}}],playlist:[{pattern:5,row:99,bar:99},{pattern:123,row:0,bar:0}]});
 assert.equal(q.bpm,300); assert.equal(q.channels.length,2); assert.equal(q.channels[0].kind,3); assert.equal(q.channels[0].vol,1);
-const id=q.channels[0].id, n=q.notes(q.selPattern,id)[0]; assert.deepEqual([n.p,n.t,n.d,n.v],[36,0,64,127]);
+const id=q.channels[0].id, n=q.notes(q.selPattern,id)[0]; assert.deepEqual([n.p,n.t,n.d,n.v],[24,0,64,127]);
 assert.equal(q.playlist.length,1); assert.equal(q.playlist[0].bar,28);
 assert.equal(Object.keys(q.patterns[0].notes).length,1);          // note list for unknown channel dropped
 q.load(null); assert.equal(q.patterns.length,1);                   // empty input still gives a usable project

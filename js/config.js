@@ -6,7 +6,7 @@ const CFG = {
   COARSE,
   EDGE: COARSE ? 18 : 6,            // px at a note's right end that grabs the resize handle
   LEN: 64,                          // pattern length in 16th-note steps (4 bars)
-  LO: 36, HI: 83,                   // piano roll pitch range (C3..B6 in FL naming, MIDI 60 = C5)
+  LO: 24, HI: 107,                  // piano roll pitch range (C2..B8 in FL naming, MIDI 60 = C5)
   RH: COARSE ? 20 : 12,             // piano roll row height in px
   KEYW: 64,                         // piano keyboard width in px
   ROWS: 6, BARS: 32,                // playlist: tracks and length in bars (a pattern clip is LEN/16 = 4 bars)
