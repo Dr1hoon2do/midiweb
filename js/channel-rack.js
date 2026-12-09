@@ -2,7 +2,7 @@
 // Channel list. Each row: select, mute, volume, delete and a step row (64 steps = the whole pattern).
 // Steps are just a quick view/editor of the channel's notes: left-click (or drag) adds notes, right-click (or drag) deletes.
 class ChannelRack {
-  // hooks = {onSelect(), onChange(), onRemove(id), isErase(), isFree(), onOpenRoll()}
+  // hooks = {onSelect(), onChange(), onRemove(id), isErase(), isFree(), isPlaying(), onOpenRoll()}
   constructor(container, project, engine, hooks) {
     this.root = container; this.project = project; this.engine = engine; this.hooks = hooks;
     this.rows = new Map();                           // channel id -> step buttons
@@ -86,7 +86,7 @@ class ChannelRack {
     if (notes.some(n => Math.floor(n.t) === i)) return;           // already has a note here
     notes.push({ p: 60, t: i, d: 1, v: 100 });
     b.classList.add('on');
-    this.engine.preview(ch, 60);
+    if (!this.hooks.isPlaying()) this.engine.preview(ch, 60);   // silent while the song plays
     this.hooks.onChange();
   }
 

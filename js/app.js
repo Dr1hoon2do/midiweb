@@ -7,7 +7,7 @@ const engine = new AudioEngine();
 const store = new ProjectStore();
 const scheduler = new Scheduler(engine, project);
 // Tool shared by every editor. draw: click/tap adds; erase: click/tap deletes; select: pick notes (touch-friendly Ctrl+click);
-// free: touch gestures (tap add, double tap delete, long press move, edge drag resize, pinch zoom); on a mouse it acts like draw.
+// paint: brush (drag stamps notes end to end); free: touch gestures (tap add, double tap delete, long press move, edge drag resize, pinch zoom); on a mouse it acts like draw.
 // pan: touches scroll the page instead of editing (default on touch screens so scrolling just works).
 const tools = { mode: 'draw', get erase() { return this.mode === 'erase'; }, get pan() { return this.mode === 'pan'; }, get free() { return this.mode === 'free'; } };
 const say = msg => { $('dbstat').textContent = msg; };
@@ -41,6 +41,7 @@ const roll = new PianoRoll(
     onChange: () => rack.sync(),
     tool: () => tools.mode,
     onNoteDetail: (n, x, y) => noteDlg.open(n, x, y),
+    isPlaying: () => scheduler.playing,
   }, engine);
 const noteDlg = new NoteDialog(roll);
 
@@ -50,6 +51,7 @@ const rack = new ChannelRack($('rack'), project, engine, {
   onChange: () => { roll.dirty = true; },
   isErase: () => tools.erase,
   isFree: () => tools.free,
+  isPlaying: () => scheduler.playing,
   onOpenRoll: () => wm.open('roll'),
   onRemove: id => {
     if (!confirm(`"${project.channel(id).name}" 채널을 삭제할까요? (모든 패턴의 노트도 함께 삭제됩니다)`)) return;
@@ -120,7 +122,6 @@ function setMode(m) {
   roll.dirty = playlist.dirty = true;
 }
 $('mode-pattern').onclick = () => setMode('pattern'); $('mode-song').onclick = () => setMode('song');
-$('dragmode').onchange = e => roll.setDragMode(e.target.value);
 function setTool(mode) {
   tools.mode = mode;
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === mode));
@@ -129,7 +130,11 @@ function setTool(mode) {
 document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => setTool(b.dataset.tool); });
 setTool(CFG.COARSE ? 'free' : 'draw');
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});   // offline + installable
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const had = !!navigator.serviceWorker.controller;      // first install must not reload
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); });   // a new version took over: reload so phones don't keep running old code
+}   // offline + installable
 $('bpm').oninput = e => { project.bpm = clamp(+e.target.value || 120, 30, 300); };
 $('snap').onchange = e => roll.setSnap(+e.target.value);
 $('export').onclick = () => MidiFile.download(project);

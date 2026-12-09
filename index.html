@@ -28,9 +28,10 @@
       <button id="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소">↶</button><button id="redo" title="다시 실행 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="다시 실행">↷</button>
     </span>
     <span class="tools" role="group" aria-label="편집 도구">
-      <button data-tool="free" title="자유 모드: 탭 = 추가 · 더블탭 = 삭제 · 노트 드래그 = 이동 · 빈 곳 꾹 누르고 쓸기 = 지우기 · 오른쪽 끝 당기기 = 길이 · 두 손가락 = 줌" aria-label="자유 모드"><img class="ico" src="icons/ui/free.png" alt=""></button>
-      <button data-tool="draw" title="연필: 클릭/탭 = 노트 추가" aria-label="연필 도구"><img class="ico" src="icons/ui/draw.png" alt=""></button>
-      <button data-tool="erase" title="지우개: 클릭/탭 = 삭제 (마우스 우클릭은 항상 삭제)" aria-label="지우개 도구"><img class="ico" src="icons/ui/erase.png" alt=""></button>
+      <button data-tool="free" title="자유 모드: 탭 = 추가 · 더블탭 = 삭제 · 노트 드래그 = 이동 · 빈 곳 꾹 누르고 드래그 = 영역 선택 · 오른쪽 끝 당기기 = 길이 · 두 손가락 = 줌" aria-label="자유 모드"><img class="ico" src="icons/ui/free.png" alt=""></button>
+      <button data-tool="draw" title="연필: 누르면 노트 추가, 누른 채 움직이면 노트가 따라옵니다" aria-label="연필 도구"><img class="ico" src="icons/ui/draw.png" alt=""></button>
+      <button data-tool="paint" title="붓: 누른 채 드래그하면 노트를 끝에서 끝으로 이어서 찍습니다" aria-label="붓 도구"><img class="ico" src="icons/ui/brush.png" alt=""></button>
+      <button data-tool="erase" title="지우개: 누른 채 쓸면 지나간 노트가 지워집니다 (마우스 우클릭도 쓸어서 삭제)" aria-label="지우개 도구"><img class="ico" src="icons/ui/erase.png" alt=""></button>
       <button data-tool="select" title="선택: 탭 = 노트 선택, 드래그 = 영역 선택" aria-label="선택 도구"><img class="ico" src="icons/ui/select.png" alt=""></button>
       <button data-tool="pan" title="손: 손가락으로 화면 이동 (편집 안 함)" aria-label="손 도구"><img class="ico" src="icons/ui/pan.png" alt=""></button>
     </span>
@@ -88,8 +89,6 @@
           <option value="1" selected>1/16</option><option value="0.5">1/32</option>
         </select>
       </label>
-      <label>드래그 <select id="dragmode" title="따라가기: 누른 채 움직이면 방금 찍은 노트가 따라옵니다 / 이어 찍기: 누른 채 움직이면 노트를 끝에서 끝으로 계속 찍습니다">
-        <option value="follow">따라가기</option><option value="paint">이어 찍기</option></select></label>
       <button id="act-selectAll" title="전체 선택 (Ctrl+A)">전체</button>
       <button id="act-copy" title="복사 (Ctrl+C)">복사</button>
       <button id="act-cut" title="잘라내기 (Ctrl+X)">잘라내기</button>

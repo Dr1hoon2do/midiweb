@@ -1,9 +1,9 @@
 'use strict';
 // Canvas piano roll + piano keyboard for ONE channel's notes of the selected pattern.
 // Note = {p: pitch, t: start in 16th steps, d: length in steps, v: velocity 1..127}.
-// Mouse / touch (draw tool):
+// Mouse / touch (pencil tool):
 //   press on empty space   adds a note; keep holding and it follows the pointer, snapped to the grid
-//                          (or, in "paint" drag mode, keeps adding notes end to end without overlapping)
+//                          (the brush tool instead keeps adding notes end to end without overlapping; the eraser sweeps)
 //   drag a note            moves it (the whole selection moves together); drag its right edge to resize
 //   double click / tap     opens the note settings (pitch, start, length, velocity)
 //   right click            deletes (the eraser tool does the same with a left click)
@@ -12,7 +12,7 @@
 class PianoRoll {
   // els = {roll, keys, rollWrap, keysWrap}
   // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange(),
-  //        tool() -> 'draw'|'erase'|'select'|'pan', onNoteDetail(note, clientX, clientY)}
+  //        tool() -> 'free'|'draw'|'paint'|'erase'|'select'|'pan', onNoteDetail(note, clientX, clientY), isPlaying()}
   constructor(els, ctl, engine) {
     this.ctl = ctl; this.engine = engine;
     this.rollCv = els.roll; this.keysCv = els.keys;
@@ -20,9 +20,9 @@ class PianoRoll {
     this.g = els.roll.getContext('2d'); this.kg = els.keys.getContext('2d');
     this.sw = 24;            // step width in px (zoom)
     this.snap = 1;           // snap size in steps
-    this.dragMode = 'follow';// what holding on empty space does: 'follow' (note follows pointer) or 'paint'
     this.lastLen = null;     // length of newly added notes: last resized note, else the snap size
     this.hover = null;       // pitch under the pointer, highlighted on the keyboard
+    this.lit = null;         // pitch just placed, lit on the keyboard for a moment
     this.dirty = true;
     this.drag = null; this.lastTap = null;
     this.sel = new Set();    // selected notes (may hold notes of other channels/patterns; they simply don't show)
@@ -46,7 +46,6 @@ class PianoRoll {
     this.setZoom(sw); wrap.scrollLeft = at * sw - off;
   }
   setSnap(s) { this.snap = s; this.lastLen = null; }
-  setDragMode(m) { this.dragMode = m; }
 
   // Redraw when something changed or the playhead is moving. head = step position or null.
   render(head) {
@@ -116,7 +115,7 @@ class PianoRoll {
     const k = this.kg, { LO, HI, RH, KEYW: W } = CFG;
     k.font = '10px system-ui';
     for (let p = LO; p <= HI; p++) {
-      const y = (HI - p) * RH, black = [1, 3, 6, 8, 10].includes(p % 12), on = p === this.hover;
+      const y = (HI - p) * RH, black = [1, 3, 6, 8, 10].includes(p % 12), on = p === this.hover || p === this.lit;
       k.fillStyle = on ? '#ffb347' : '#e6e9ec'; k.fillRect(0, y, W, RH);          // every row starts as a white key
       if (black) { k.fillStyle = on ? '#c77a14' : '#1c1f22'; k.fillRect(0, y + 1, W * 0.62, RH - 2); }
       else { k.fillStyle = '#9aa1ad'; k.fillRect(0, y + RH - 1, W, 1); }
@@ -133,6 +132,13 @@ class PianoRoll {
       if (ch) this.engine.preview(ch, this.hover);
     };
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
+  }
+
+  // Feedback for an edited note: its key lights up; the sound is skipped while the song is playing.
+  _ping(ch, p, v) {
+    this.lit = p; this.dirty = true;
+    clearTimeout(this._litTimer); this._litTimer = setTimeout(() => { this.lit = null; this.dirty = true; }, 200);
+    if (!this.ctl.isPlaying()) this.engine.preview(ch, p, v);
   }
 
   /* ----- note rules ----- */
@@ -174,7 +180,7 @@ class PianoRoll {
     while (dr.next < CFG.LEN && xStep >= dr.next) {
       const t = dr.next, d = this._fit(p, t, Math.min(dr.len, CFG.LEN - t));
       dr.next += dr.len;
-      if (d > 0) { this.notes.push({ p, t, d, v: 100 }); this.engine.preview(ch, p); }
+      if (d > 0) { this.notes.push({ p, t, d, v: 100 }); this._ping(ch, p); }
     }
   }
 
@@ -214,7 +220,7 @@ class PianoRoll {
       } else {
         this.sel.clear();
         const len = this.lastLen ?? snap, p = this._pitchAt(y);
-        if (this.dragMode === 'paint') {
+        if (tool === 'paint') {                              // brush: keeps stamping notes end to end while dragging
           this.drag = { mode: 'paint', len, next: clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap) };
           this._stamp(x / sw, p);
         } else {                                              // follow: new note under the pointer that keeps following it
@@ -224,7 +230,7 @@ class PianoRoll {
           this.notes.push(note);
           this._startMove(note, x, () => false);
           this.drag.created = true;
-          this.engine.preview(this.ctl.getChannel(), p);
+          this._ping(this.ctl.getChannel(), p);
         }
       }
       cv.setPointerCapture(e.pointerId);
@@ -269,7 +275,7 @@ class PianoRoll {
 
   /* ----- free mode: finger gestures. Mouse pointers never come here (they act like the pencil). -----
      tap empty = add · tap note = select · double tap note = delete · drag empty = scroll
-     drag a note = move · long press a note + release = note settings · long press empty + sweep = erase like a brush (box select: use the select tool)
+     drag a note = move · long press a note + release = note settings · long press empty + drag = box select
      drag a note's right end = resize · two fingers = zoom */
   _isGesture(e) { return e.pointerType === 'touch' && this.ctl.tool() === 'free'; }
 
@@ -297,7 +303,7 @@ class PianoRoll {
         navigator.vibrate?.(15);
         if (n) { this._startMove(n, x, () => false); g.mode = 'drag'; g.held = true; }
         else {
-          this.drag = { mode: 'erase', lx: g.x, ly: g.y }; this._eraseAt(g.x, g.y); g.mode = 'drag';   // long press on empty space, then sweep = brush eraser
+          this.drag = { mode: 'marquee', x0: g.x, y0: g.y, x: g.x, y: g.y, base: new Set() }; this.sel = new Set(); g.mode = 'drag';
         }
         this.dirty = true;
       }, HOLD);
@@ -354,7 +360,7 @@ class PianoRoll {
     if (d <= 0) return;
     const note = { p, t, d, v: 100 };
     this.notes.push(note); this.lastTap = { n: note, t: now, cx, cy };
-    this.engine.preview(ch, p); this.dirty = true; this.ctl.onChange();
+    this._ping(ch, p); this.dirty = true; this.ctl.onChange();
   }
 
   // Start moving the selection (or resizing, when isResize(group) says the press was on the right edge).
@@ -374,7 +380,7 @@ class PianoRoll {
     for (const [g, o] of d.orig) if (this._collides(o.p + dp, o.t + dt, g.d, group)) return;   // blocked: stay where it was
     const pitchChanged = d.n.p !== d.n0.p + dp;
     for (const [g, o] of d.orig) { g.t = o.t + dt; g.p = o.p + dp; }
-    if (pitchChanged) this.engine.preview(this.ctl.getChannel(), d.n.p, d.n.v);
+    if (pitchChanged) this._ping(this.ctl.getChannel(), d.n.p, d.n.v);
   }
 
   _marquee(d, x, y) {
