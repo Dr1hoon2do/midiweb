@@ -35,15 +35,16 @@ foldSide(matchMedia(WindowManager.PHONE).matches);   // phones start with the pa
 store.get(ProjectStore.LAYOUT).then(s => { if (s) { wm.restore(s); foldBar(s.barFolded === true); if (typeof s.sideFolded === 'boolean') foldSide(s.sideFolded); } }).catch(dbFail);
 
 const roll = new PianoRoll(
-  { roll: $('roll'), keys: $('keys'), rollWrap: $('rollwrap'), keysWrap: $('keyswrap'), ruler: $('ruler'), rulerWrap: $('rulerwrap') },
+  { roll: $('roll'), keys: $('keys'), rollWrap: $('rollwrap'), keysWrap: $('keyswrap'), ruler: $('ruler'), rulerWrap: $('rulerwrap'), spacer: $('rollspacer') },
   {
     getNotes: () => project.selChannel != null ? project.notes(project.selPattern, project.selChannel) : null,
     getChannel: () => project.channel(project.selChannel),
-    onChange: () => rack.sync(),
+    onChange: () => { rack.sync(); playlist.dirty = true; },   // note edits can change the pattern's length, and so its clips
     tool: () => tools.mode,
     onNoteDetail: (n, x, y) => noteDlg.open(n, x, y),
     isPlaying: () => scheduler.playing,
     onSeek: step => seekTo('pattern', step),
+    getBars: () => project.patternBars(),
   }, engine);
 const noteDlg = new NoteDialog(roll);
 

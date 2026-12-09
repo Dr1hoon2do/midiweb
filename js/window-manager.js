@@ -41,7 +41,7 @@ class WindowManager {
     body.append(...el.childNodes);
     el.append(title, body, ...WindowManager.DIRS.map(d => Object.assign(document.createElement('div'), { className: 'win-h win-h-' + d })));
 
-    el.addEventListener('pointerdown', () => this.focus(id), true);   // any press brings the window up
+    el.addEventListener('pointerdown', () => { if (this.focused !== id) this.focus(id); }, true);   // any press brings the window up (no relayout when it already is)
     title.ondblclick = e => { if (!e.target.closest('button')) this.maximize(id); };
     title.onpointerdown = e => this._drag(e, w, 'move', title);
     el.querySelectorAll('.win-h').forEach(h => { h.onpointerdown = e => this._drag(e, w, h.className.split('win-h-')[1], h); });

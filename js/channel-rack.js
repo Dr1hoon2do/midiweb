@@ -6,12 +6,15 @@ class ChannelRack {
   constructor(container, project, engine, hooks) {
     this.root = container; this.project = project; this.engine = engine; this.hooks = hooks;
     this.rows = new Map();                           // channel id -> step buttons
+    this.rowEls = new Map();                         // channel id -> row element
+    this.steps = 0;                                  // steps shown = the pattern's length
     this.cur = -1;
   }
 
   render() {
     const { project } = this;
-    this.rows.clear(); this.cur = -1;
+    this.rows.clear(); this.rowEls.clear(); this.cur = -1;
+    this.steps = project.patternBars() * 16;
     this.root.replaceChildren(...project.channels.map(ch => this._row(ch)));
     this.sync();
   }
@@ -27,7 +30,7 @@ class ChannelRack {
     const name = document.createElement('button');
     name.className = 'chname'; name.textContent = ch.name; name.title = ch.name;
     name.onclick = e => {                              // click selects, double click also opens the piano roll
-      project.selChannel = ch.id; this.render(); hooks.onSelect();
+      project.selChannel = ch.id; this._markSelected(); hooks.onSelect();   // no rebuild: just move the highlight
       if (e.detail >= 2) hooks.onOpenRoll();
     };
 
@@ -54,7 +57,7 @@ class ChannelRack {
     }
     head.append(del);
 
-    const btns = Array.from({ length: CFG.LEN }, (_, i) => {
+    const btns = Array.from({ length: this.steps }, (_, i) => {
       const b = document.createElement('button');
       b.className = 'st' + (i % 4 === 0 ? ' q' : '') + (i % 16 === 0 && i ? ' bar' : '');
       b.setAttribute('aria-label', `${ch.name} step ${i + 1}`);
@@ -71,13 +74,15 @@ class ChannelRack {
       b.onkeydown = e => { touched = false; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
       return b;
     });
-    this.rows.set(ch.id, btns);
+    this.rows.set(ch.id, btns); this.rowEls.set(ch.id, row);
     const steps = document.createElement('div');       // own element so phones can put it under the header line
     steps.className = 'steps';
     steps.append(...btns);
     row.append(head, steps);
     return row;
   }
+
+  _markSelected() { for (const [id, row] of this.rowEls) row.classList.toggle('sel', id === this.project.selChannel); }
 
   _notes(ch) { return this.project.notes(this.project.selPattern, ch.id); }
 
@@ -100,6 +105,7 @@ class ChannelRack {
 
   // Refresh step buttons from the selected pattern's notes (after piano roll edits, pattern switch, load).
   sync() {
+    if (this.project.patternBars() * 16 !== this.steps) { this.render(); return; }   // the pattern grew or shrank: more / fewer step buttons
     const pat = this.project.pattern(this.project.selPattern);
     for (const [id, btns] of this.rows) {
       const starts = new Set((pat.notes[id] ?? []).map(n => Math.floor(n.t)));

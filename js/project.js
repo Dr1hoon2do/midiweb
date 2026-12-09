@@ -3,9 +3,9 @@
 // Pure data + rules, no DOM/audio, so it can be saved, validated and tested on its own.
 //   channel: {id, type:'synth'|'drum'|'sample', name, vol 0..1, mute, + synth{wave,A,D,S,R} | kind | sampleId,gate}
 //   pattern: {id, name, notes:{[channelId]: [{p, t, d, v}]}}   p pitch, t start / d length in 16th steps, v velocity
-//   playlist clip: {pattern: patternId, row, bar}               a clip is CLIP_BARS long
+//   playlist clip: {pattern: patternId, row, bar}               a clip is as long as its pattern (patternBars)
+//   A pattern's length is not stored: it is its last note's end rounded up to whole bars (at least 4).
 class Project {
-  static CLIP_BARS = CFG.LEN / 16;
   static WAVES = ['sawtooth', 'square', 'triangle', 'sine'];
 
   constructor() { this.reset(); }
@@ -64,17 +64,27 @@ class Project {
   }
 
   /* ----- playlist / playback ----- */
-  canPlace(clip, bar, row) {
-    return row >= 0 && row < CFG.ROWS && bar >= 0 && bar + Project.CLIP_BARS <= CFG.BARS &&
-      !this.playlist.some(c => c !== clip && c.row === row && Math.abs(c.bar - bar) < Project.CLIP_BARS);
+  // Length of a pattern in bars: where its notes end, rounded up to a bar, never below the default 4 bars.
+  patternBars(id = this.selPattern) {
+    let end = 0;
+    for (const list of Object.values(this.pattern(id)?.notes ?? {})) for (const n of list) end = Math.max(end, n.t + n.d);
+    return Math.max(CFG.LEN / 16, Math.ceil(end / 16));
   }
-  get songBars() { return Math.max(Project.CLIP_BARS, ...this.playlist.map(c => c.bar + Project.CLIP_BARS)); }
-  loopSteps() { return this.mode === 'song' ? this.songBars * 16 : CFG.LEN; }
+
+  // Can `clip` (or, for a new one, a clip of pattern `pat`) sit at bar/row without leaving the playlist or overlapping another clip?
+  canPlace(clip, bar, row, pat = clip?.pattern ?? this.selPattern) {
+    const len = this.patternBars(pat);
+    return row >= 0 && row < CFG.ROWS && bar >= 0 && bar + len <= CFG.MAX_PL_BARS &&
+      !this.playlist.some(c => c !== clip && c.row === row && c.bar < bar + len && bar < c.bar + this.patternBars(c.pattern));
+  }
+  get songBars() { return Math.max(CFG.LEN / 16, ...this.playlist.map(c => c.bar + this.patternBars(c.pattern))); }
+  get playlistBars() { return Math.min(CFG.MAX_PL_BARS, Math.max(CFG.BARS, this.songBars + 8)); }   // the timeline always has room to go on
+  loopSteps() { return (this.mode === 'song' ? this.songBars : this.patternBars()) * 16; }
 
   // Patterns sounding at a global step, with the step inside that pattern.
   activeAt(step) {
     if (this.mode !== 'song') return [{ pattern: this.pattern(this.selPattern), local: step }];
-    return this.playlist.filter(c => step >= c.bar * 16 && step < c.bar * 16 + CFG.LEN)
+    return this.playlist.filter(c => step >= c.bar * 16 && step < (c.bar + this.patternBars(c.pattern)) * 16)
       .map(c => ({ pattern: this.pattern(c.pattern), local: step - c.bar * 16 }));
   }
   // Same thing as a list for export: [{pattern, off}] with off in steps.
@@ -84,10 +94,12 @@ class Project {
   }
 
   /* ----- save / load ----- */
-  toJSON() {
+  // live = true: skip the deep copy (the caller only stringifies it, e.g. undo snapshots)
+  toJSON(live = false) {
     // notes() creates empty lists lazily just by being read; leave them out so reading never looks like an edit
     const patterns = this.patterns.map(p => ({ ...p, notes: Object.fromEntries(Object.entries(p.notes).filter(([, a]) => a.length)) }));
-    return JSON.parse(JSON.stringify({ v: 2, bpm: this.bpm, channels: this.channels, patterns, playlist: this.playlist }));
+    const doc = { v: 2, bpm: this.bpm, channels: this.channels, patterns, playlist: this.playlist };
+    return live ? doc : JSON.parse(JSON.stringify(doc));
   }
 
   // Replaces this project's content. Input comes from disk, so everything is validated and clamped.
@@ -99,7 +111,7 @@ class Project {
     const used = new Set(), uid = v => { const i = Number.isInteger(v) && v > 0 && !used.has(v) ? v : this.nextId++; used.add(i); return i; };
     const cleanNotes = a => (Array.isArray(a) ? a : [])
       .filter(n => [n?.p, n?.t, n?.d, n?.v].every(Number.isFinite))
-      .map(n => { const t = clamp(n.t, 0, CFG.LEN - 0.5); return { p: clamp(Math.round(n.p), CFG.LO, CFG.HI), t, d: clamp(n.d, 0.5, CFG.LEN - t), v: clamp(Math.round(n.v), 1, 127) }; });
+      .map(n => { const max = CFG.MAX_BARS * 16, t = clamp(n.t, 0, max - 0.5); return { p: clamp(Math.round(n.p), CFG.LO, CFG.HI), t, d: clamp(n.d, 0.5, max - t), v: clamp(Math.round(n.v), 1, 127) }; });
 
     this.bpm = num(s.bpm, 30, 300, 120);
     this.mode = 'pattern';
@@ -124,8 +136,8 @@ class Project {
     }
     if (!this.patterns.length) this.addPattern();
     for (const c of Array.isArray(s.playlist) ? s.playlist : []) {
-      const clip = { pattern: patMap.get(c?.pattern), row: Math.round(num(c?.row, 0, CFG.ROWS - 1, 0)), bar: Math.round(num(c?.bar, 0, CFG.BARS - Project.CLIP_BARS, 0)) };
-      if (clip.pattern != null && this.canPlace(null, clip.bar, clip.row)) this.playlist.push(clip);
+      const clip = { pattern: patMap.get(c?.pattern), row: Math.round(num(c?.row, 0, CFG.ROWS - 1, 0)), bar: Math.round(num(c?.bar, 0, CFG.MAX_PL_BARS - 1, 0)) };
+      if (clip.pattern != null && this.canPlace(null, clip.bar, clip.row, clip.pattern)) this.playlist.push(clip);
     }
     this.selChannel = this.channels[0]?.id ?? null;
     this.selPattern = this.patterns[0].id;

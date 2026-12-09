@@ -100,9 +100,12 @@ body.sidefold #sidetab{right:0}
 #ruler{cursor:pointer}
 #rollrow{flex:1;min-height:0;display:flex}
 #keyswrap{overflow:hidden;width:52px;flex:none;background:#1b1f23;border:1px solid #000;border-right:0}
-#rollwrap{overflow:auto;flex:1;min-width:0;background:#1b1f23;border:1px solid #000}
+#rollbox{position:relative;flex:1;min-width:0;background:#1b1f23;border:1px solid #000}
+#rollwrap{position:absolute;inset:0;overflow:auto;touch-action:none}   /* scrolls over an empty spacer; the canvas only paints what is visible */
+#rollspacer{pointer-events:none}
+#roll{position:absolute;left:0;top:0;pointer-events:none}
 canvas{display:block;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-body.pan #roll,body.pan #playlist,body.free #playlist{touch-action:pan-x pan-y}   /* scroll tool: fingers scroll, not draw */
+body.pan #rollwrap,body.pan #playlist,body.free #playlist{touch-action:pan-x pan-y}   /* scroll tool: fingers scroll, not draw */
 
 /* ----- pixel icons (64x64 art shown at 20px, kept crisp) ----- */
 .ico{width:20px;height:20px;image-rendering:pixelated;display:block;margin:auto}

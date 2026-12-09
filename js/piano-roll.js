@@ -10,13 +10,17 @@
 // Selection: click a note, Ctrl/Shift+click adds or removes, Ctrl/Shift+drag on empty space boxes notes in.
 // Keys: Ctrl+A select all, Ctrl+C/X/V copy/cut/paste, Delete, Esc (see handleKey).
 class PianoRoll {
-  // els = {roll, keys, rollWrap, keysWrap, ruler, rulerWrap}
+  // els = {roll, keys, rollWrap, keysWrap, ruler, rulerWrap, spacer}
+  // The roll is virtual: `rollWrap` scrolls over an empty `spacer` that has the pattern's full size, and the canvases
+  // are only as big as the visible area (drawn with the scroll offset), so long patterns stay cheap.
   // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange(),
-  //        tool() -> 'free'|'draw'|'paint'|'erase'|'select'|'pan', onNoteDetail(note, clientX, clientY), isPlaying(), onSeek(step)}
+  //        tool() -> 'free'|'draw'|'paint'|'erase'|'select'|'pan', onNoteDetail(note, clientX, clientY), isPlaying(), onSeek(step), getBars() -> pattern length in bars}
   constructor(els, ctl, engine) {
     this.ctl = ctl; this.engine = engine;
     this.rollCv = els.roll; this.keysCv = els.keys;
-    this.rollWrap = els.rollWrap; this.keysWrap = els.keysWrap;
+    this.rollWrap = els.rollWrap; this.keysWrap = els.keysWrap; this.spacer = els.spacer;
+    this.vw = this.vh = 0;   // visible size of the roll in px, kept by the ResizeObserver
+    this.bars = this.patBars = this.steps / 16; this.steps = this.bars * 16;   // shown bars (pattern + one empty bar to grow into) / pattern bars
     this.g = els.roll.getContext('2d'); this.kg = els.keys.getContext('2d');
     this.sw = 24;            // step width in px (zoom)
     this.snap = 1;           // grid: notes sit on 16th steps
@@ -29,16 +33,17 @@ class PianoRoll {
     this.clip = null;        // clipboard: copied notes, kept across channels and patterns
     this.ptr = 0;            // last pointer position in steps, where Ctrl+V pastes
     this.rulerCv = els.ruler; this.rulerG = els.ruler.getContext('2d'); this.rulerWrap = els.rulerWrap;
-    this.rollWrap.onscroll = () => { this.keysWrap.scrollTop = this.rollWrap.scrollTop; this.rulerWrap.scrollLeft = this.rollWrap.scrollLeft; };   // keyboard follows vertical scroll, ruler horizontal
+    this.rollWrap.onscroll = () => { this.dirty = true; };   // the canvases redraw with the new scroll offset
+    new ResizeObserver(() => this._viewport()).observe(this.rollWrap);
     this._bindRuler();
     this._bindKeys();
     this._bindRoll();
-    this._resize();
+    this._viewport(); this._syncSteps();
   }
 
   get notes() { return this.ctl.getNotes() ?? []; }
 
-  setZoom(sw) { this.sw = sw; this._resize(); }
+  setZoom(sw) { this.sw = sw; this.dirty = true; this._syncSteps(true); }
 
   // Zoom horizontally, keeping the step under clientX where it is on screen.
   zoomAt(sw, clientX) {
@@ -48,29 +53,44 @@ class PianoRoll {
     this.setZoom(sw); wrap.scrollLeft = at * sw - off;
   }
 
-  // Redraw when something changed or the playhead is moving. head = step position or null.
+  // Redraw when something changed or the playhead moved by a pixel. head = step position or null.
   render(head, cursor = null) {
-    if (!this.dirty && head === this._lastHead && cursor === this._lastCursor) return;
-    this._lastHead = head; this._lastCursor = cursor; this.dirty = false;
-    // the roll's horizontal scrollbar shortens its viewport; match it or the keyboard drifts at the bottom
-    const h = this.rollWrap.clientHeight + 'px';
-    if (this.keysWrap.style.height !== h) { this.keysWrap.style.height = h; this.keysWrap.scrollTop = this.rollWrap.scrollTop; }
-    if (!this._placed && this.rollWrap.clientHeight) {             // first time visible: start around C6, not at the top of the range
+    const hp = head == null ? null : Math.round(head * this.sw), cp = cursor == null ? null : Math.round(cursor * this.sw);
+    if (!this.dirty && hp === this._lastHp && cp === this._lastCp) return;
+    const full = this.dirty;
+    this._lastHp = hp; this._lastCp = cp; this.dirty = false;
+    if (!this.vw) this._viewport();
+    this._syncSteps();
+    if (!this._placed && this.vh) {                                // first time visible: start around C6, not at the top of the range
       this._placed = true; this.rollWrap.scrollTop = (CFG.HI - 76) * CFG.RH;
     }
-    this.rulerWrap.style.marginRight = (this.rollWrap.offsetWidth - this.rollWrap.clientWidth) + 'px';   // match the roll's vertical scrollbar
-    this.rulerWrap.scrollLeft = this.rollWrap.scrollLeft;
-    this._drawRoll(head, cursor); this._drawKeys(); this._drawRuler(head, cursor);
+    this._drawRoll(head, cursor); this._drawRuler(head, cursor);
+    if (full) this._drawKeys();                                    // the keyboard doesn't change while only the playhead moves
   }
 
   /* ----- geometry ----- */
-  _resize() {
-    this.rollCv.width = this.rulerCv.width = CFG.LEN * this.sw; this.rulerCv.height = CFG.COARSE ? 32 : 26;
-    this.rollCv.height = this.keysCv.height = (CFG.HI - CFG.LO + 1) * CFG.RH;
-    this.keysCv.width = CFG.KEYW;
+  // Canvases match the visible area of the roll.
+  _viewport() {
+    const w = this.rollWrap.clientWidth, h = this.rollWrap.clientHeight;
+    if (w === this.vw && h === this.vh && this.rollCv.width) return;
+    this.vw = w; this.vh = h;
+    this.rollCv.width = this.rulerCv.width = w; this.rollCv.height = this.keysCv.height = h;
+    this.rulerCv.height = CFG.COARSE ? 32 : 26; this.keysCv.width = CFG.KEYW;
     this.dirty = true;
   }
-  _pos(e, el) { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+  // The pattern grows with its notes: show it plus one empty bar, so there is always room to place further right.
+  _syncSteps(force) {
+    const pat = this.ctl.getBars(), bars = Math.min(CFG.MAX_BARS, pat + 1);
+    if (!force && pat === this.patBars && bars === this.bars) return;
+    this.patBars = pat; this.bars = bars; this.steps = bars * 16; this.dirty = true;
+    this.spacer.style.width = this.steps * this.sw + 'px';
+    this.spacer.style.height = (CFG.HI - CFG.LO + 1) * CFG.RH + 'px';
+  }
+
+  // Pointer position in roll content coordinates (px from the start of the pattern / from the top pitch).
+  _pos(e) { const r = this.rollWrap.getBoundingClientRect(); return [e.clientX - r.left + this.rollWrap.scrollLeft, e.clientY - r.top + this.rollWrap.scrollTop]; }
+  _onScrollbar(e) { const r = this.rollWrap.getBoundingClientRect(); return e.clientX - r.left >= this.rollWrap.clientWidth || e.clientY - r.top >= this.rollWrap.clientHeight; }
   _pitchAt(y) { return clamp(CFG.HI - Math.floor(y / CFG.RH), CFG.LO, CFG.HI); }
   _hit(x, y) {
     const { sw } = this;
@@ -79,62 +99,68 @@ class PianoRoll {
       y >= (CFG.HI - n.p) * CFG.RH && y < (CFG.HI - n.p + 1) * CFG.RH);
   }
 
-  /* ----- drawing ----- */
-  _gridLines(c, h) {
-    for (let s = 0; s <= CFG.LEN; s++) {
-      if (this.sw < 12 && s % 4) continue;
-      c.strokeStyle = s % 16 === 0 ? '#0f1316' : s % 4 === 0 ? '#1d2227' : '#272d33';
-      c.beginPath(); c.moveTo(s * this.sw + .5, 0); c.lineTo(s * this.sw + .5, h); c.stroke();
-    }
-  }
-
+  /* ----- drawing (only what is visible) ----- */
   _drawRoll(head, cursor) {
-    const { g, sw } = this, { LO, HI, RH } = CFG, W = this.rollCv.width, H = this.rollCv.height;
-    const hue = hueOf(this.ctl.getChannel()?.id ?? 1);
-    for (let p = LO; p <= HI; p++) {
+    const { g, sw } = this, { LO, HI, RH } = CFG, W = this.vw, H = this.vh, sx = Math.round(this.rollWrap.scrollLeft), sy = Math.round(this.rollWrap.scrollTop);
+    const hue = hueOf(this.ctl.getChannel()?.id ?? 1), pTop = Math.min(HI, HI - Math.floor(sy / RH)), pBot = Math.max(LO, HI - Math.floor((sy + H) / RH));
+    g.save(); g.translate(-sx, -sy);
+    for (let p = pBot; p <= pTop; p++) {
       g.fillStyle = [1, 3, 6, 8, 10].includes(p % 12) ? '#2a2f35' : '#343a41';
-      g.fillRect(0, (HI - p) * RH, W, RH);
-      if (p % 12 === 0) { g.fillStyle = '#1d2227'; g.fillRect(0, (HI - p + 1) * RH - 1, W, 1); }
+      g.fillRect(sx, (HI - p) * RH, W, RH);
+      if (p % 12 === 0) { g.fillStyle = '#1d2227'; g.fillRect(sx, (HI - p + 1) * RH - 1, W, 1); }
     }
-    this._gridLines(g, H);
-    if (this.hover != null) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, (HI - this.hover) * RH, W, RH); }
+    const endX = this.patBars * 16 * sw;                                   // past the pattern's end: dimmed, not played
+    if (endX < sx + W) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(Math.max(endX, sx), sy, sx + W - Math.max(endX, sx), H); }
+    for (let s = Math.floor(sx / sw), last = Math.ceil((sx + W) / sw); s <= last; s++) {
+      if (sw < 12 && s % 4) continue;
+      g.fillStyle = s % 16 === 0 ? '#0f1316' : s % 4 === 0 ? '#1d2227' : '#272d33';
+      g.fillRect(s * sw, sy, 1, H);
+    }
+    if (this.hover != null) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(sx, (HI - this.hover) * RH, W, RH); }
     for (const n of this.notes) {
-      const on = this.sel.has(n), x = n.t * sw, y = (HI - n.p) * RH;
+      const x = n.t * sw, w = n.d * sw, y = (HI - n.p) * RH;
+      if (x + w < sx || x > sx + W || y + RH < sy || y > sy + H) continue;   // off screen
+      const on = this.sel.has(n);
       g.fillStyle = `hsl(${on ? 48 : hue},${on ? 95 : 62}%,${(on ? 48 : 38) + n.v / 127 * 20}%)`;   // brighter = louder
-      g.fillRect(x, y + 1, n.d * sw - 1, RH - 2);
-      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x, y + 1, n.d * sw - 1, 1);                   // top highlight
-      if (on) { g.strokeStyle = '#fff'; g.strokeRect(x + .5, y + 1.5, n.d * sw - 2, RH - 3); }
+      g.fillRect(x, y + 1, w - 1, RH - 2);
+      g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x, y + 1, w - 1, 1);                          // top highlight
+      if (on) { g.strokeStyle = '#fff'; g.strokeRect(x + .5, y + 1.5, w - 2, RH - 3); }
     }
     const m = this.drag?.mode === 'marquee' ? this.drag : null;
     if (m) {
       g.fillStyle = 'rgba(255,255,255,.12)'; g.strokeStyle = '#fff';
       g.fillRect(m.x0, m.y0, m.x - m.x0, m.y - m.y0); g.strokeRect(m.x0 + .5, m.y0 + .5, m.x - m.x0, m.y - m.y0);
     }
-    if (cursor != null) { g.fillStyle = 'rgba(255,154,46,.55)'; g.fillRect(cursor * sw, 0, 1, H); }      // where play will start
-    if (head != null) { g.fillStyle = '#ff9a2e'; g.fillRect(head * sw, 0, 2, H); }
+    if (cursor != null) { g.fillStyle = 'rgba(255,154,46,.55)'; g.fillRect(cursor * sw, sy, 1, H); }      // where play will start
+    if (head != null) { g.fillStyle = '#ff9a2e'; g.fillRect(head * sw, sy, 2, H); }
+    g.restore();
   }
 
   // Bar ruler above the roll. Press or drag on it to choose where playback starts / jumps to (nearest beat).
   _drawRuler(head, cursor) {
-    const g = this.rulerG, W = this.rulerCv.width, H = this.rulerCv.height, { sw } = this;
+    const g = this.rulerG, W = this.vw, H = this.rulerCv.height, { sw } = this, sx = Math.round(this.rollWrap.scrollLeft);
     g.fillStyle = '#505964'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#1b1f23'; g.fillRect(0, H - 1, W, 1);
-    for (let s = 0; s <= CFG.LEN; s += 4) {
+    g.save(); g.translate(-sx, 0);
+    const end = this.steps, endX = this.patBars * 16 * sw;
+    if (endX < sx + W) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(Math.max(endX, sx), 0, sx + W - Math.max(endX, sx), H - 1); }
+    for (let s = Math.floor(sx / sw / 4) * 4, last = Math.ceil((sx + W) / sw); s <= last && s <= end; s += 4) {
       const bar = s % 16 === 0, x = s * sw;
       g.fillStyle = bar ? '#ffffff' : '#9aa4af'; g.fillRect(x, bar ? 0 : H - 10, bar ? 2 : 1, bar ? H : 10);
-      if (s >= CFG.LEN) break;
+      if (s >= end) break;
       if (bar) { g.font = 'bold 14px system-ui'; g.fillStyle = '#ffffff'; g.fillText(s / 16 + 1, x + 6, 16); }
-      else if (sw >= 10) { g.font = '10px system-ui'; g.fillStyle = '#c4ccd4'; g.fillText(`${s / 16 + 1 | 0}.${s % 16 / 4 + 1}`, x + 3, H - 12); }   // beat: bar.beat
+      else if (sw >= 10) { g.font = '10px system-ui'; g.fillStyle = '#c4ccd4'; g.fillText(`${s / 16 + 1 | 0}.${s % 16 / 4 + 1}`, x + 3, H - 12); }   // bar.beat
     }
     const mark = cursor ?? head;
     if (mark != null) { g.fillStyle = '#ff9a2e'; g.beginPath(); g.moveTo(mark * sw - 6, 0); g.lineTo(mark * sw + 6, 0); g.lineTo(mark * sw, 10); g.fill(); g.fillRect(mark * sw, 0, 1, H); }
     if (head != null) { g.fillStyle = '#7ed957'; g.fillRect(head * sw, 0, 2, H); }
+    g.restore();
   }
 
   _bindRuler() {
     const cv = this.rulerCv, seek = e => {
-      const step = Math.round(this._pos(e, cv)[0] / this.sw / 4) * 4;
-      this.ctl.onSeek(clamp(step, 0, CFG.LEN - 1));
+      const x = e.clientX - cv.getBoundingClientRect().left + this.rollWrap.scrollLeft;
+      this.ctl.onSeek(clamp(Math.round(x / this.sw / 4) * 4, 0, this.patBars * 16 - 1));
     };
     cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); this.seeking = true; seek(e); };
     cv.onpointermove = e => { if (this.seeking) seek(e); };
@@ -146,27 +172,31 @@ class PianoRoll {
   // there is no black neighbour, as at E-F and B-C), so the lines between white keys sit in the centre of the black keys.
   _drawKeys() {
     const k = this.kg, { LO, HI, RH, KEYW: W } = CFG, BW = W * 0.6, isBlack = p => [1, 3, 6, 8, 10].includes(p % 12);
-    const row = p => (HI - p) * RH, lit = p => p === this.hover || p === this.lit;
+    const row = p => (HI - p) * RH, lit = p => p === this.hover || p === this.lit, sy = Math.round(this.rollWrap.scrollTop), H = this.vh;
+    const pTop = Math.min(HI, HI - Math.floor(sy / RH) + 1), pBot = Math.max(LO, HI - Math.floor((sy + H) / RH) - 1);   // one extra key each side: white keys reach into neighbouring rows
     k.font = '10px system-ui';
-    k.fillStyle = '#e6e9ec'; k.fillRect(0, 0, W, this.keysCv.height);
-    for (let p = LO; p <= HI; p++) {
+    k.fillStyle = '#1b1f23'; k.fillRect(0, 0, W, H);
+    k.save(); k.translate(0, -sy);
+    k.fillStyle = '#e6e9ec'; k.fillRect(0, sy, W, H);
+    for (let p = pBot; p <= pTop; p++) {
       if (isBlack(p)) continue;
       const top = p < HI && isBlack(p + 1) ? row(p + 1) + RH / 2 : row(p), bot = p > LO && isBlack(p - 1) ? row(p - 1) + RH / 2 : row(p) + RH;
       if (lit(p)) { k.fillStyle = '#ffb347'; k.fillRect(0, top, W, bot - top); }
       k.fillStyle = '#9aa1ad'; k.fillRect(0, Math.round(bot) - 1, W, 1);              // line between this white key and the next one down
       if (p % 12 === 0) { k.fillStyle = '#333'; k.fillText(noteName(p), W - 22, bot - 3); }
     }
-    for (let p = LO; p <= HI; p++) {                                                   // black keys on top
+    for (let p = pBot; p <= pTop; p++) {                                               // black keys on top
       if (!isBlack(p)) continue;
       k.fillStyle = lit(p) ? '#c77a14' : '#1c1f22'; k.fillRect(0, row(p) + 1, BW, RH - 2);
     }
+    k.restore();
   }
 
   /* ----- keyboard: click a key to hear it ----- */
   _bindKeys() {
     const cv = this.keysCv;
     cv.onpointerdown = e => {
-      this.hover = this._pitchAt(this._pos(e, cv)[1]); this.dirty = true;
+      this.hover = this._pitchAt(e.clientY - cv.getBoundingClientRect().top + this.rollWrap.scrollTop); this.dirty = true;
       const ch = this.ctl.getChannel();
       if (ch) this.engine.preview(ch, this.hover);
     };
@@ -202,7 +232,8 @@ class PianoRoll {
   updateNote(n, patch) {
     const c = { ...n, ...patch };
     c.p = clamp(Math.round(c.p), CFG.LO, CFG.HI); c.v = clamp(Math.round(c.v), 1, 127);
-    c.t = clamp(+c.t, 0, CFG.LEN - 0.5); c.d = clamp(+c.d, 0.5, CFG.LEN - c.t);
+    this._syncSteps();
+    c.t = clamp(+c.t, 0, this.steps - 0.5); c.d = clamp(+c.d, 0.5, this.steps - c.t);
     if ([c.t, c.d].some(x => !Number.isFinite(x))) return false;
     if (this._collides(c.p, c.t, c.d, new Set([n]))) return false;
     Object.assign(n, { p: c.p, t: c.t, d: c.d, v: c.v });
@@ -217,15 +248,15 @@ class PianoRoll {
   // Paint mode: add a note every time the pointer reaches the end of the previous one.
   _stamp(xStep, p) {
     const dr = this.drag, ch = this.ctl.getChannel();
-    while (dr.next < CFG.LEN && xStep >= dr.next) {
-      const t = dr.next, d = this._fit(p, t, Math.min(dr.len, CFG.LEN - t));
+    while (dr.next < this.steps && xStep >= dr.next) {
+      const t = dr.next, d = this._fit(p, t, Math.min(dr.len, this.steps - t));
       dr.next += dr.len;
       if (d > 0) { this.notes.push({ p, t, d, v: 100 }); this._ping(ch, p); }
     }
   }
 
   _bindRoll() {
-    const cv = this.rollCv;
+    const cv = this.rollWrap;                                // events come from the scroll area, the canvas only paints
     cv.oncontextmenu = e => e.preventDefault();
     this.rollWrap.addEventListener('wheel', e => {          // Ctrl + wheel (also a trackpad pinch) zooms
       if (!e.ctrlKey) return;
@@ -235,8 +266,9 @@ class PianoRoll {
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
     cv.onpointerdown = e => {
       const tool = this.ctl.tool();
-      if (!this.ctl.getChannel() || tool === 'pan' || this._isGesture(e)) return;   // scroll tool: let the page scroll
-      const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this, multi = e.ctrlKey || e.metaKey || e.shiftKey;
+      if (!this.ctl.getChannel() || tool === 'pan' || this._isGesture(e) || this._onScrollbar(e)) return;   // scroll tool: let the page scroll
+      this._syncSteps();
+      const [x, y] = this._pos(e), n = this._hit(x, y), { sw, snap } = this, multi = e.ctrlKey || e.metaKey || e.shiftKey;
       this.ptr = x / sw;                                      // where Paste goes (also set by taps, which don't move)
       if (e.button === 2 || tool === 'erase') {               // right click (or eraser tool) deletes
         this.drag = { mode: 'erase', lx: x, ly: y };             // keep the button/finger down and sweep to erase like a brush
@@ -262,10 +294,10 @@ class PianoRoll {
         this.sel.clear();
         const len = this.lastLen, p = this._pitchAt(y);
         if (tool === 'paint') {                              // brush: keeps stamping notes end to end while dragging
-          this.drag = { mode: 'paint', len, next: clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap) };
+          this.drag = { mode: 'paint', len, next: clamp(Math.floor(x / sw / snap) * snap, 0, this.steps - snap) };
           this._stamp(x / sw, p);
         } else {                                              // follow: new note under the pointer that keeps following it
-          const t = clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap), d = this._fit(p, t, Math.min(len, CFG.LEN - t));
+          const t = clamp(Math.floor(x / sw / snap) * snap, 0, this.steps - snap), d = this._fit(p, t, Math.min(len, this.steps - t));
           if (d <= 0) return;                                 // that spot is taken
           const note = { p, t, d, v: 100 };
           this.notes.push(note);
@@ -278,8 +310,8 @@ class PianoRoll {
       this.dirty = true;
     };
     cv.onpointermove = e => {
-      if (this._isGesture(e)) return;
-      const [x, y] = this._pos(e, cv), p = this._pitchAt(y);
+      if (this._isGesture(e) || this._onScrollbar(e)) return;
+      const [x, y] = this._pos(e), p = this._pitchAt(y);
       this.ptr = x / this.sw;
       if (p !== this.hover) { this.hover = p; this.dirty = true; }
       this._dragTo(x, y);
@@ -291,6 +323,7 @@ class PianoRoll {
   _dragTo(x, y) {
     const d = this.drag, p = this._pitchAt(y), { sw, snap } = this;
     if (!d) return;
+    this._syncSteps();
     if (d.mode === 'erase') {                                // erase along the path, so a fast sweep skips nothing
       const n = Math.ceil(Math.hypot(x - d.lx, y - d.ly) / 4);
       for (let i = 1; i <= n; i++) this._eraseAt(d.lx + (x - d.lx) * i / n, d.ly + (y - d.ly) * i / n);
@@ -298,7 +331,7 @@ class PianoRoll {
     }
     if (d.mode === 'paint') this._stamp(x / sw, p);
     else if (d.mode === 'marquee') this._marquee(d, x, y);
-    else if (d.mode === 'size') d.n.d = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, CFG.LEN - d.n.t);
+    else if (d.mode === 'size') d.n.d = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, this.steps - d.n.t);
     else this._moveTo(d, x, p);
     this.dirty = true;
   }
@@ -326,7 +359,8 @@ class PianoRoll {
     const wrap = this.rollWrap, HOLD = 450, SLOP = 14;      // fingers jitter: a wobbly tap must not turn into a scroll
     const cancel = () => { clearTimeout(g?.timer); g = null; };
     cv.addEventListener('pointerdown', e => {
-      if (!this._isGesture(e) || !this.ctl.getChannel()) return;
+      if (!this._isGesture(e) || !this.ctl.getChannel() || this._onScrollbar(e)) return;
+      this._syncSteps();
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       cv.setPointerCapture(e.pointerId);
       if (fingers.size === 2) {                              // second finger: switch to pinch zoom
@@ -336,7 +370,7 @@ class PianoRoll {
         return;
       }
       if (fingers.size > 2) return;
-      const [x, y] = this._pos(e, cv), n = this._hit(x, y);
+      const [x, y] = this._pos(e), n = this._hit(x, y);
       g = { id: e.pointerId, cx: e.clientX, cy: e.clientY, lx: e.clientX, ly: e.clientY, x, y, n, mode: 'pending', moved: false };
       g.edge = !!n && this._onEdge(n, x);                    // resize only once the finger drags; a quick tap there is still a tap
       g.timer = setTimeout(() => {                           // long press
@@ -359,7 +393,7 @@ class PianoRoll {
         return;
       }
       if (!g || g.id !== e.pointerId) return;
-      const [x, y] = this._pos(e, cv);
+      const [x, y] = this._pos(e);
       if (g.mode === 'pending') {
         if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) < SLOP) return;
         clearTimeout(g.timer);
@@ -388,6 +422,7 @@ class PianoRoll {
   }
 
   _tap(n, x, y, cx, cy) {
+    this._syncSteps();
     const now = performance.now(), ch = this.ctl.getChannel(), L = this.lastTap;
     this.ptr = x / this.sw;
     // double tap = a second tap soon after and near the first, even if it lands just beside a narrow note
@@ -396,8 +431,8 @@ class PianoRoll {
     }
     if (n) { this.lastLen = n.d; this.lastTap = { n, t: now, cx, cy }; this.sel = new Set([n]); this.dirty = true; return; }
     this.sel.clear();
-    const { snap } = this, p = this._pitchAt(y), t = clamp(Math.floor(x / this.sw / snap) * snap, 0, CFG.LEN - snap);
-    const d = this._fit(p, t, Math.min(this.lastLen, CFG.LEN - t));
+    const { snap } = this, p = this._pitchAt(y), t = clamp(Math.floor(x / this.sw / snap) * snap, 0, this.steps - snap);
+    const d = this._fit(p, t, Math.min(this.lastLen, this.steps - t));
     if (d <= 0) return;
     const note = { p, t, d, v: 100 };
     this.notes.push(note); this.lastTap = { n: note, t: now, cx, cy };
@@ -417,7 +452,7 @@ class PianoRoll {
 
   // Move the whole selection by the same offset, on the grid, never onto another note of the same pitch.
   _moveTo(d, x, p) {
-    const dt = clamp(Math.round((x / this.sw - d.dx) / this.snap) * this.snap - d.n0.t, -d.minT, CFG.LEN - d.maxEnd);
+    const dt = clamp(Math.round((x / this.sw - d.dx) / this.snap) * this.snap - d.n0.t, -d.minT, this.steps - d.maxEnd);
     const dp = clamp(p - d.n0.p, CFG.LO - d.minP, CFG.HI - d.maxP), group = new Set(d.orig.keys());
     for (const [g, o] of d.orig) if (this._collides(o.p + dp, o.t + dt, g.d, group)) return;   // blocked: stay where it was
     const pitchChanged = d.n.p !== d.n0.p + dp;
@@ -471,8 +506,9 @@ class PianoRoll {
   // note of the same pitch are skipped. The pasted notes become the selection.
   paste() {
     if (!this.clip || !this.ctl.getChannel()) return false;
+    this._syncSteps();
     const base = Math.min(...this.clip.map(n => n.t)), span = Math.max(...this.clip.map(n => n.t + n.d)) - base;
-    const at = clamp(Math.round(this.ptr / this.snap) * this.snap, 0, Math.max(0, CFG.LEN - span));
+    const at = clamp(Math.round(this.ptr / this.snap) * this.snap, 0, Math.max(0, this.steps - span));
     const added = [];
     for (const c of this.clip) {
       const note = { ...c, t: at + c.t - base };

@@ -11,7 +11,7 @@ class Playlist {
   constructor(canvas, project, tools, onSeek) {
     this.cv = canvas; this.g = canvas.getContext('2d'); this.project = project; this.tools = tools; this.onSeek = onSeek;
     this.dirty = true; this.drag = null;
-    canvas.width = CFG.BARS * Playlist.BW;
+    canvas.width = project.playlistBars * Playlist.BW;
     canvas.height = Playlist.RULER + CFG.ROWS * Playlist.RH;
     canvas.oncontextmenu = e => e.preventDefault();
     canvas.onpointerdown = e => this._down(e);
@@ -22,20 +22,23 @@ class Playlist {
 
   // head = playhead in bars (song mode) or null.
   render(head, cursor = null) {
-    if (!this.dirty && head === this._lastHead && cursor === this._lastCursor) return;
-    this._lastHead = head; this._lastCursor = cursor; this.dirty = false;
-    const { g, project } = this, { BW, RH, RULER } = Playlist, W = this.cv.width, H = this.cv.height;
+    const { BW, RH, RULER } = Playlist, hp = head == null ? null : Math.round(head * BW), cp = cursor == null ? null : Math.round(cursor * BW);
+    if (!this.dirty && hp === this._lastHp && cp === this._lastCp) return;
+    this._lastHp = hp; this._lastCp = cp; this.dirty = false;
+    const { g, project } = this, bars = project.playlistBars;
+    if (this.cv.width !== bars * BW) this.cv.width = bars * BW;    // the timeline grows with the song (resizing clears the canvas)
+    const W = this.cv.width, H = this.cv.height;
     g.clearRect(0, 0, W, H);
     for (let r = 0; r < CFG.ROWS; r++) { g.fillStyle = r % 2 ? '#2a2f35' : '#31373d'; g.fillRect(0, RULER + r * RH, W, RH); }
     g.font = '10px system-ui';
     g.fillStyle = '#505964'; g.fillRect(0, 0, W, RULER);
-    for (let b = 0; b <= CFG.BARS; b++) {
+    for (let b = 0; b <= bars; b++) {
       g.fillStyle = b % 4 === 0 ? '#0f1316' : '#232830'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER, 1, H);
       g.fillStyle = b % 4 === 0 ? '#fff' : '#9aa4af'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER - 8, b % 4 === 0 ? 2 : 1, b % 4 === 0 ? RULER : 8);
-      if (b < CFG.BARS && (b % 4 === 0 || BW >= 28)) { g.font = b % 4 === 0 ? 'bold 12px system-ui' : '10px system-ui'; g.fillStyle = b % 4 === 0 ? '#fff' : '#c4ccd4'; g.fillText(b + 1, b * BW + 4, RULER - 8); }
+      if (b < bars && (b % 4 === 0 || BW >= 28)) { g.font = b % 4 === 0 ? 'bold 12px system-ui' : '10px system-ui'; g.fillStyle = b % 4 === 0 ? '#fff' : '#c4ccd4'; g.fillText(b + 1, b * BW + 4, RULER - 8); }
     }
     for (const c of project.playlist) {
-      const pat = project.pattern(c.pattern), x = c.bar * BW + 1, y = RULER + c.row * RH + 2, w = Project.CLIP_BARS * BW - 2;
+      const pat = project.pattern(c.pattern), x = c.bar * BW + 1, y = RULER + c.row * RH + 2, w = project.patternBars(c.pattern) * BW - 2;
       g.fillStyle = `hsl(${hueOf(pat.id)},55%,40%)`; g.fillRect(x, y, w, RH - 4);
       if (c.pattern === project.selPattern) { g.strokeStyle = '#fff'; g.strokeRect(x + .5, y + .5, w - 1, RH - 5); }
       g.save(); g.beginPath(); g.rect(x, y, w, RH - 4); g.clip();
@@ -49,7 +52,7 @@ class Playlist {
     const r = this.cv.getBoundingClientRect(), { BW, RH, RULER } = Playlist;
     return { bar: Math.floor((e.clientX - r.left) / BW), row: Math.floor((e.clientY - r.top - RULER) / RH) };
   }
-  _clipAt(bar, row) { return this.project.playlist.find(c => c.row === row && bar >= c.bar && bar < c.bar + Project.CLIP_BARS); }
+  _clipAt(bar, row) { return this.project.playlist.find(c => c.row === row && bar >= c.bar && bar < c.bar + this.project.patternBars(c.pattern)); }
 
   // Free mode on touch: only a tap (no scrolling) edits. Tap empty = place, tap a clip twice quickly = delete.
   _tap(e) {
@@ -61,7 +64,7 @@ class Playlist {
     if (clip && this.lastTap?.clip === clip && now - this.lastTap.t < 500) { project.playlist.splice(project.playlist.indexOf(clip), 1); this.lastTap = null; }
     else if (clip) this.lastTap = { clip, t: now };
     else {
-      const b = clamp(bar, 0, CFG.BARS - Project.CLIP_BARS);
+      const b = clamp(bar, 0, project.playlistBars - project.patternBars());
       if (!project.canPlace(null, b, row)) return;
       const c = { pattern: project.selPattern, row, bar: b };
       project.playlist.push(c); this.lastTap = { clip: c, t: now };
@@ -72,7 +75,7 @@ class Playlist {
   // Press / drag on the bar ruler: jump the play position to the nearest beat.
   _seek(e) {
     const r = this.cv.getBoundingClientRect(), beat = Math.round((e.clientX - r.left) / Playlist.BW * 4);
-    this.onSeek(clamp(beat, 0, CFG.BARS * 4 - 1) * 4);
+    this.onSeek(clamp(beat, 0, this.project.playlistBars * 4 - 1) * 4);
   }
 
   _down(e) {
@@ -92,7 +95,7 @@ class Playlist {
     }
     if (e.button !== 0) return;
     if (!clip) {
-      const b = clamp(bar, 0, CFG.BARS - Project.CLIP_BARS);
+      const b = clamp(bar, 0, project.playlistBars - project.patternBars());
       if (!project.canPlace(null, b, row)) return;
       clip = { pattern: project.selPattern, row, bar: b };
       project.playlist.push(clip);
@@ -112,7 +115,7 @@ class Playlist {
       return;
     }
     const { clip, dx } = this.drag;
-    const b = clamp(bar - dx, 0, CFG.BARS - Project.CLIP_BARS), r = clamp(row, 0, CFG.ROWS - 1);
+    const b = clamp(bar - dx, 0, this.project.playlistBars - this.project.patternBars(clip.pattern)), r = clamp(row, 0, CFG.ROWS - 1);
     if ((b !== clip.bar || r !== clip.row) && this.project.canPlace(clip, b, r)) { clip.bar = b; clip.row = r; this.dirty = true; }
   }
 }

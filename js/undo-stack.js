@@ -12,7 +12,7 @@ class UndoStack {
     this.reset();
   }
 
-  _snap() { return JSON.stringify(this.project.toJSON()); }
+  _snap() { return JSON.stringify(this.project.toJSON(true)); }
 
   // Start over from the current state (after opening a project).
   reset() { clearTimeout(this.timer); this.stack = [this._snap()]; this.i = 0; this.onChange(this); }

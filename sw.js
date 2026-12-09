@@ -1,7 +1,7 @@
 'use strict';
 // Offline support: network first (so a deploy shows up on the next load, bypassing the browser's 10-minute HTTP cache), cached copy when offline.
 // Bump CACHE when the file list changes.
-const CACHE = 'midiweb-v7';
+const CACHE = 'midiweb-v8';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   ...['free', 'draw', 'erase', 'select', 'pan', 'selectAll', 'copy', 'cut', 'paste', 'trash', 'up', 'down', 'loop', 'brush', 'panel-open', 'panel-close'].map(n => `icons/ui/${n}.png`),
   ...['config', 'audio-engine', 'scheduler', 'project', 'synth-panel', 'channel-rack', 'pattern-list', 'piano-roll', 'note-dialog', 'playlist', 'window-manager', 'midi-file', 'midi-input', 'project-store', 'undo-stack', 'app'].map(f => `js/${f}.js`)];
