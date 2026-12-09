@@ -30,7 +30,7 @@ function foldSide(f) {
   $('sidetab').setAttribute('aria-expanded', !f); $('sidetab').firstChild.src = `icons/ui/${f ? 'panel-open' : 'panel-close'}.png`;
 }
 $('sidetab').onclick = () => { foldSide(!document.body.classList.contains('sidefold')); wm.onChange(); };
-foldSide(matchMedia('(max-width: 900px)').matches);   // phones start with the panel closed
+foldSide(matchMedia(WindowManager.PHONE).matches);   // phones start with the panel closed
 store.get(ProjectStore.LAYOUT).then(s => { if (s) { wm.restore(s); foldBar(s.barFolded === true); if (typeof s.sideFolded === 'boolean') foldSide(s.sideFolded); } }).catch(dbFail);
 
 const roll = new PianoRoll(

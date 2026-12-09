@@ -142,7 +142,7 @@ body.pan #roll,body.pan #playlist,body.free #playlist{touch-action:pan-x pan-y} 
 }
 
 /* ----- phone layout: windows become full-screen tabs, bottom tab bar ----- */
-@media (max-width: 900px){
+@media (max-width: 900px), (max-height: 500px){
   header{gap:6px;padding:6px 8px}
   .hdr-wins{display:none}
   .win{inset:0;border:0;border-radius:0;box-shadow:none}

@@ -4,6 +4,7 @@
 // full-screen tabs instead. Knows nothing about what is inside a window.
 // Markup: <section class="win" id="win-NAME" data-title="..." data-label="..." data-icon="..."> content </section>
 class WindowManager {
+  static PHONE = '(max-width: 900px), (max-height: 500px)';   // narrow screens and landscape phones get full-screen tabs
   static MIN_W = 260; static MIN_H = 140; static BAR = 34;     // BAR = title bar height
   static DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
@@ -12,7 +13,7 @@ class WindowManager {
   constructor(desk, toggles, tabs, onChange) {
     this.desk = desk; this.onChange = onChange;
     this.wins = new Map(); this.z = 1; this.active = null;
-    this.mq = matchMedia('(max-width: 900px)'); this.mobile = this.mq.matches;
+    this.mq = matchMedia(WindowManager.PHONE); this.mobile = this.mq.matches;
     desk.querySelectorAll('.win').forEach(el => this._build(el, toggles, tabs));
     this.active = 'rack';                         // phone: start on the channel rack
     this.resetLayout(false);
@@ -115,7 +116,7 @@ class WindowManager {
     const W = this.desk.clientWidth, H = this.desk.clientHeight;
     for (const w of this.wins.values()) {
       const { el, id } = w, s = el.style;
-      el.hidden = !w.open || (this.mobile && this.active !== id);
+      el.hidden = this.mobile ? this.active !== id : !w.open;   // phone: exactly one window, whatever was closed on a bigger screen
       el.classList.toggle('min', w.min && !this.mobile);
       el.classList.toggle('max', w.max && !this.mobile);
       el.classList.toggle('focused', this.focused === id);
