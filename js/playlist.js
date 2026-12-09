@@ -16,7 +16,8 @@ class Playlist {
     canvas.oncontextmenu = e => e.preventDefault();
     canvas.onpointerdown = e => this._down(e);
     canvas.onpointermove = e => this._move(e);
-    canvas.onpointerup = () => { this.drag = null; };
+    canvas.onpointerup = e => { this.drag = null; this._tap(e); };
+    canvas.onpointercancel = () => { this.tapDown = null; };   // the browser took the gesture to scroll
   }
 
   // head = playhead in bars (song mode) or null.
@@ -47,8 +48,27 @@ class Playlist {
   }
   _clipAt(bar, row) { return this.project.playlist.find(c => c.row === row && bar >= c.bar && bar < c.bar + Project.CLIP_BARS); }
 
+  // Free mode on touch: only a tap (no scrolling) edits. Tap empty = place, tap a clip twice quickly = delete.
+  _tap(e) {
+    const d = this.tapDown; this.tapDown = null;
+    if (!d) return;
+    const { project } = this, { bar, row } = this._cell(e), now = performance.now();
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || row < 0 || row >= CFG.ROWS) return;
+    const clip = this._clipAt(bar, row);
+    if (clip && this.lastTap?.clip === clip && now - this.lastTap.t < 400) { project.playlist.splice(project.playlist.indexOf(clip), 1); this.lastTap = null; }
+    else if (clip) this.lastTap = { clip, t: now };
+    else {
+      const b = clamp(bar, 0, CFG.BARS - Project.CLIP_BARS);
+      if (!project.canPlace(null, b, row)) return;
+      const c = { pattern: project.selPattern, row, bar: b };
+      project.playlist.push(c); this.lastTap = { clip: c, t: now };
+    }
+    this.dirty = true;
+  }
+
   _down(e) {
     if (this.tools.pan) return;                      // scroll tool: let the page scroll
+    if (this.tools.free && e.pointerType === 'touch') { this.tapDown = { x: e.clientX, y: e.clientY }; return; }
     const { bar, row } = this._cell(e), { project } = this;
     if (row < 0 || row >= CFG.ROWS) return;
     let clip = this._clipAt(bar, row);

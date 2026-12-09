@@ -37,6 +37,14 @@ class PianoRoll {
   get notes() { return this.ctl.getNotes() ?? []; }
 
   setZoom(sw) { this.sw = sw; this._resize(); }
+
+  // Zoom horizontally, keeping the step under clientX where it is on screen.
+  zoomAt(sw, clientX) {
+    sw = clamp(sw, 8, 48);
+    if (sw === this.sw) return;
+    const wrap = this.rollWrap, off = clientX - wrap.getBoundingClientRect().left, at = (wrap.scrollLeft + off) / this.sw;
+    this.setZoom(sw); wrap.scrollLeft = at * sw - off;
+  }
   setSnap(s) { this.snap = s; this.lastLen = null; }
   setDragMode(m) { this.dragMode = m; }
 
@@ -170,10 +178,15 @@ class PianoRoll {
   _bindRoll() {
     const cv = this.rollCv;
     cv.oncontextmenu = e => e.preventDefault();
+    this.rollWrap.addEventListener('wheel', e => {          // Ctrl + wheel (also a trackpad pinch) zooms
+      if (!e.ctrlKey) return;
+      e.preventDefault(); this.zoomAt(this.sw * Math.exp(-e.deltaY * 0.01), e.clientX);
+    }, { passive: false });
+    this._bindTouch(cv);
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
     cv.onpointerdown = e => {
       const tool = this.ctl.tool();
-      if (!this.ctl.getChannel() || tool === 'pan') return;   // scroll tool: let the page scroll
+      if (!this.ctl.getChannel() || tool === 'pan' || this._isGesture(e)) return;   // scroll tool: let the page scroll
       const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this, multi = e.ctrlKey || e.metaKey || e.shiftKey;
       this.ptr = x / sw;                                      // where Paste goes (also set by taps, which don't move)
       if (e.button === 2 || tool === 'erase') {               // right click (or eraser tool) deletes
@@ -190,7 +203,7 @@ class PianoRoll {
         if (multi && this.sel.has(n)) this.sel.delete(n); else this.sel.add(n);
         this.dirty = true; return;
       }
-      if (n) this._startMove(n, x, group => group.length === 1 && x > (n.t + n.d) * sw - CFG.EDGE);
+      if (n) this._startMove(n, x, group => group.length === 1 && this._onEdge(n, x));
       else if (multi || tool === 'select') {                  // box select
         this.drag = { mode: 'marquee', x0: x, y0: y, x, y, base: e.shiftKey ? new Set(this.sel) : new Set() };
         this.sel = new Set(this.drag.base);                  // a plain tap on empty space clears the selection
@@ -214,23 +227,119 @@ class PianoRoll {
       this.dirty = true;
     };
     cv.onpointermove = e => {
-      const [x, y] = this._pos(e, cv), p = this._pitchAt(y), { sw, snap } = this;
-      this.ptr = x / sw;
+      if (this._isGesture(e)) return;
+      const [x, y] = this._pos(e, cv), p = this._pitchAt(y);
+      this.ptr = x / this.sw;
       if (p !== this.hover) { this.hover = p; this.dirty = true; }
-      const d = this.drag;
-      if (!d) return;
-      if (d.mode === 'paint') this._stamp(x / sw, p);
-      else if (d.mode === 'marquee') this._marquee(d, x, y);
-      else if (d.mode === 'size') d.n.d = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, CFG.LEN - d.n.t);
-      else this._moveTo(d, x, p);
-      this.dirty = true;
+      this._dragTo(x, y);
     };
-    cv.onpointerup = () => {
-      if (this.drag?.mode === 'size') this.lastLen = this.drag.n.d;   // next added notes use this length
-      if (this.drag?.created) this.sel.clear();                       // a freshly placed note isn't left selected
-      if (this.drag && this.drag.mode !== 'marquee') this.ctl.onChange();
-      this.drag = null; this.dirty = true;
+    cv.onpointerup = e => { if (!this._isGesture(e)) this._endDrag(); };
+  }
+
+  // Continue the current drag (paint / box select / resize / move) with the pointer at canvas x, y.
+  _dragTo(x, y) {
+    const d = this.drag, p = this._pitchAt(y), { sw, snap } = this;
+    if (!d) return;
+    if (d.mode === 'paint') this._stamp(x / sw, p);
+    else if (d.mode === 'marquee') this._marquee(d, x, y);
+    else if (d.mode === 'size') d.n.d = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, CFG.LEN - d.n.t);
+    else this._moveTo(d, x, p);
+    this.dirty = true;
+  }
+
+  _endDrag() {
+    if (this.drag?.mode === 'size') this.lastLen = this.drag.n.d;   // next added notes use this length
+    if (this.drag?.created) this.sel.clear();                       // a freshly placed note isn't left selected
+    if (this.drag && this.drag.mode !== 'marquee') this.ctl.onChange();
+    this.drag = null; this.dirty = true;
+  }
+
+  _onEdge(n, x) { return x > (n.t + n.d) * this.sw - Math.min(CFG.EDGE, n.d * this.sw / 2); }   // right end of a note = resize grip
+
+  /* ----- free mode: finger gestures. Mouse pointers never come here (they act like the pencil). -----
+     tap empty = add · tap note = select · double tap note = delete · drag empty = scroll
+     long press note + move = move · long press + release = note settings · long press empty + drag = box select
+     drag a note's right end = resize · two fingers = zoom */
+  _isGesture(e) { return e.pointerType === 'touch' && this.ctl.tool() === 'free'; }
+
+  _bindTouch(cv) {
+    const fingers = new Map();                               // pointerId -> {x, y} in client px
+    let g = null;                                            // single-finger state
+    const wrap = this.rollWrap, HOLD = 380, SLOP = 8;
+    const cancel = () => { clearTimeout(g?.timer); g = null; };
+    cv.addEventListener('pointerdown', e => {
+      if (!this._isGesture(e) || !this.ctl.getChannel()) return;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      cv.setPointerCapture(e.pointerId);
+      if (fingers.size === 2) {                              // second finger: switch to pinch zoom
+        cancel(); this.drag = null;
+        const [a, b] = [...fingers.values()];
+        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, sw0: this.sw };
+        return;
+      }
+      if (fingers.size > 2) return;
+      const [x, y] = this._pos(e, cv), n = this._hit(x, y);
+      g = { id: e.pointerId, cx: e.clientX, cy: e.clientY, lx: e.clientX, ly: e.clientY, x, y, n, mode: 'pending', moved: false };
+      if (n && this._onEdge(n, x)) { this._startMove(n, x, () => true); g.mode = 'drag'; return; }
+      g.timer = setTimeout(() => {                           // long press
+        if (!g) return;
+        navigator.vibrate?.(15);
+        if (n) { this._startMove(n, x, () => false); g.mode = 'drag'; g.held = true; }
+        else {
+          this.drag = { mode: 'marquee', x0: g.x, y0: g.y, x: g.x, y: g.y, base: new Set() }; this.sel = new Set(); g.mode = 'drag';
+        }
+        this.dirty = true;
+      }, HOLD);
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!this._isGesture(e) || !fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pinch) {
+        if (fingers.size < 2) return;
+        const [a, b] = [...fingers.values()];
+        this.zoomAt(this.pinch.sw0 * Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d0, (a.x + b.x) / 2);
+        return;
+      }
+      if (!g || g.id !== e.pointerId) return;
+      const [x, y] = this._pos(e, cv);
+      if (g.mode === 'pending') {
+        if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) < SLOP) return;
+        clearTimeout(g.timer); g.mode = 'scroll';             // moved before the long press: scroll the roll
+      }
+      if (g.mode === 'scroll') { wrap.scrollLeft -= e.clientX - g.lx; wrap.scrollTop -= e.clientY - g.ly; g.lx = e.clientX; g.ly = e.clientY; return; }
+      if (Math.hypot(e.clientX - g.cx, e.clientY - g.cy) >= SLOP) g.moved = true;
+      this._dragTo(x, y);
+    });
+    const end = (e, cancelled) => {
+      if (!this._isGesture(e) || !fingers.delete(e.pointerId)) return;
+      if (this.pinch) { if (!fingers.size) this.pinch = null; return; }
+      if (!g || g.id !== e.pointerId) return;
+      clearTimeout(g.timer);
+      const { n, mode, held, moved, x, y } = g; g = null;
+      if (cancelled) { this._endDrag(); return; }
+      if (mode === 'drag') {
+        if (held && !moved) { this.drag = null; this.sel = new Set([n]); this.dirty = true; this.ctl.onNoteDetail(n, e.clientX, e.clientY); }   // long press, no move: settings
+        else this._endDrag();
+      } else if (mode === 'pending') this._tap(n, x, y);
     };
+    cv.addEventListener('pointerup', e => end(e, false));
+    cv.addEventListener('pointercancel', e => end(e, true));
+  }
+
+  _tap(n, x, y) {
+    const now = performance.now(), ch = this.ctl.getChannel();
+    this.ptr = x / this.sw;
+    if (n) {
+      if (this.lastTap?.n === n && now - this.lastTap.t < 400) { this.lastTap = null; this._remove([n]); this.ctl.onChange(); return; }   // double tap: delete
+      this.lastTap = { n, t: now }; this.sel = new Set([n]); this.dirty = true; return;
+    }
+    this.sel.clear();
+    const { snap } = this, p = this._pitchAt(y), t = clamp(Math.floor(x / this.sw / snap) * snap, 0, CFG.LEN - snap);
+    const d = this._fit(p, t, Math.min(this.lastLen ?? snap, CFG.LEN - t));
+    if (d <= 0) return;
+    const note = { p, t, d, v: 100 };
+    this.notes.push(note); this.lastTap = { n: note, t: now };
+    this.engine.preview(ch, p); this.dirty = true; this.ctl.onChange();
   }
 
   // Start moving the selection (or resizing, when isResize(group) says the press was on the right edge).

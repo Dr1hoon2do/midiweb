@@ -2,7 +2,7 @@
 // Channel list. Each row: select, mute, volume, delete and a step row (64 steps = the whole pattern).
 // Steps are just a quick view/editor of the channel's notes: left-click (or drag) adds notes, right-click (or drag) deletes.
 class ChannelRack {
-  // hooks = {onSelect(), onChange(), onRemove(id), isErase(), onOpenRoll()}
+  // hooks = {onSelect(), onChange(), onRemove(id), isErase(), isFree(), onOpenRoll()}
   constructor(container, project, engine, hooks) {
     this.root = container; this.project = project; this.engine = engine; this.hooks = hooks;
     this.rows = new Map();                           // channel id -> step buttons
@@ -67,7 +67,7 @@ class ChannelRack {
       let touched = false;
       b.onpointerdown = e => { touched = e.pointerType === 'touch'; if (!touched) paint(e); };
       b.onpointerenter = e => { if (e.pointerType !== 'touch') paint(e); };
-      b.onclick = () => { if (touched) this.hooks.isErase() ? this._remove(ch, i, b) : this._add(ch, i, b); };
+      b.onclick = () => { if (touched) this.hooks.isErase() || (this.hooks.isFree() && b.classList.contains('on')) ? this._remove(ch, i, b) : this._add(ch, i, b); };   // free mode: tapping a lit step turns it off
       b.onkeydown = e => { touched = false; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
       return b;
     });

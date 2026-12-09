@@ -7,8 +7,9 @@ const engine = new AudioEngine();
 const store = new ProjectStore();
 const scheduler = new Scheduler(engine, project);
 // Tool shared by every editor. draw: click/tap adds; erase: click/tap deletes; select: pick notes (touch-friendly Ctrl+click);
+// free: touch gestures (tap add, double tap delete, long press move, edge drag resize, pinch zoom); on a mouse it acts like draw.
 // pan: touches scroll the page instead of editing (default on touch screens so scrolling just works).
-const tools = { mode: 'draw', get erase() { return this.mode === 'erase'; }, get pan() { return this.mode === 'pan'; } };
+const tools = { mode: 'draw', get erase() { return this.mode === 'erase'; }, get pan() { return this.mode === 'pan'; }, get free() { return this.mode === 'free'; } };
 const say = msg => { $('dbstat').textContent = msg; };
 const dbFail = e => say('저장소 오류: ' + (e?.message || e));
 
@@ -16,10 +17,15 @@ const dbFail = e => say('저장소 오류: ' + (e?.message || e));
 let layoutTimer;
 const wm = new WindowManager($('desk'), $('wintoggles'), $('tabs'), () => {
   clearTimeout(layoutTimer);
-  layoutTimer = setTimeout(() => store.put(ProjectStore.LAYOUT, wm.toJSON()).catch(dbFail), 400);
+  layoutTimer = setTimeout(() => store.put(ProjectStore.LAYOUT, { ...wm.toJSON(), barFolded: document.body.classList.contains('barfold') }).catch(dbFail), 400);
 });
 $('winreset').onclick = () => wm.resetLayout();
-store.get(ProjectStore.LAYOUT).then(s => s && wm.restore(s)).catch(dbFail);
+function foldBar(f) {
+  document.body.classList.toggle('barfold', f);
+  $('barfold').setAttribute('aria-expanded', !f); $('barfold').firstChild.src = `icons/ui/${f ? 'up' : 'down'}.png`;
+}
+$('barfold').onclick = () => { foldBar(!document.body.classList.contains('barfold')); wm.onChange(); };
+store.get(ProjectStore.LAYOUT).then(s => { if (s) { wm.restore(s); foldBar(s.barFolded === true); } }).catch(dbFail);
 
 const roll = new PianoRoll(
   { roll: $('roll'), keys: $('keys'), rollWrap: $('rollwrap'), keysWrap: $('keyswrap') },
@@ -37,6 +43,7 @@ const rack = new ChannelRack($('rack'), project, engine, {
   onSelect: () => { synthPanel.load(); roll.dirty = true; },
   onChange: () => { roll.dirty = true; },
   isErase: () => tools.erase,
+  isFree: () => tools.free,
   onOpenRoll: () => wm.open('roll'),
   onRemove: id => {
     if (!confirm(`"${project.channel(id).name}" 채널을 삭제할까요? (모든 패턴의 노트도 함께 삭제됩니다)`)) return;
@@ -96,7 +103,7 @@ addEventListener('keydown', e => {                   // piano roll shortcuts; pl
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
   if (roll.handleKey(e)) e.preventDefault();
 });
-for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) $('act-' + act).onclick = () => roll[act]();
+for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) $('act-' + act).onclick = $('bar-' + act).onclick = () => roll[act]();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => engine.resume());   // browsers start audio muted until a gesture
 
 function setMode(m) {
@@ -109,14 +116,13 @@ $('dragmode').onchange = e => roll.setDragMode(e.target.value);
 function setTool(mode) {
   tools.mode = mode;
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === mode));
-  document.body.classList.toggle('pan', mode === 'pan');
+  document.body.classList.toggle('pan', mode === 'pan'); document.body.classList.toggle('free', mode === 'free');
 }
 document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => setTool(b.dataset.tool); });
-setTool(CFG.COARSE ? 'pan' : 'draw');
+setTool(CFG.COARSE ? 'free' : 'draw');
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});   // offline + installable
 $('bpm').oninput = e => { project.bpm = clamp(+e.target.value || 120, 30, 300); };
-$('zoom').oninput = e => roll.setZoom(+e.target.value);
 $('snap').onchange = e => roll.setSnap(+e.target.value);
 $('export').onclick = () => MidiFile.download(project);
 
