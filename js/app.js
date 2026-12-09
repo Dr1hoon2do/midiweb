@@ -136,7 +136,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); });   // a new version took over: reload so phones don't keep running old code
 }   // offline + installable
 $('bpm').oninput = e => { project.bpm = clamp(+e.target.value || 120, 30, 300); };
-$('snap').onchange = e => roll.setSnap(+e.target.value);
 $('export').onclick = () => MidiFile.download(project);
 
 $('addch').onchange = e => {

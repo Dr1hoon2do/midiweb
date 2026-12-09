@@ -95,7 +95,7 @@ body.sidefold #sidetab{right:0}
 /* ----- piano roll ----- */
 .rolltools{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
 #rollrow{flex:1;min-height:0;display:flex}
-#keyswrap{overflow:hidden;width:64px;flex:none;background:#1b1f23;border:1px solid #000;border-right:0}
+#keyswrap{overflow:hidden;width:52px;flex:none;background:#1b1f23;border:1px solid #000;border-right:0}
 #rollwrap{overflow:auto;flex:1;min-width:0;background:#1b1f23;border:1px solid #000}
 canvas{display:block;touch-action:none}
 body.pan #roll,body.pan #playlist,body.free #playlist{touch-action:pan-x pan-y}   /* scroll tool: fingers scroll, not draw */
@@ -155,7 +155,7 @@ body.pan #roll,body.pan #playlist,body.free #playlist{touch-action:pan-x pan-y} 
   body.barfold #actbar{height:22px;background:none;border-top:0;justify-content:flex-end}
   body.barfold #actbar button:not(#barfold){display:none}
   body.barfold #actbar #barfold{border:0;background:#2b3036;border-radius:6px 0 0 0}
-  .rolltools [id^=act-]{display:none}
+  .rolltools{display:none}                      /* phones use the action bar instead */
   #side{position:absolute;right:0;top:0;bottom:0;z-index:40;box-shadow:-6px 0 16px rgba(0,0,0,.5)}
   #sidetab{width:30px;height:56px}
   #tabs{flex:none;display:flex;background:#3a4047;border-top:1px solid #000;padding-bottom:env(safe-area-inset-bottom)}

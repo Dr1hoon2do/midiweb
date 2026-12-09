@@ -19,8 +19,8 @@ class PianoRoll {
     this.rollWrap = els.rollWrap; this.keysWrap = els.keysWrap;
     this.g = els.roll.getContext('2d'); this.kg = els.keys.getContext('2d');
     this.sw = 24;            // step width in px (zoom)
-    this.snap = 1;           // snap size in steps
-    this.lastLen = null;     // length of newly added notes: last resized note, else the snap size
+    this.snap = 1;           // grid: notes sit on 16th steps
+    this.lastLen = 2;        // length of newly added notes: 2 steps at first, then the note last selected / touched / resized
     this.hover = null;       // pitch under the pointer, highlighted on the keyboard
     this.lit = null;         // pitch just placed, lit on the keyboard for a moment
     this.dirty = true;
@@ -45,7 +45,6 @@ class PianoRoll {
     const wrap = this.rollWrap, off = clientX - wrap.getBoundingClientRect().left, at = (wrap.scrollLeft + off) / this.sw;
     this.setZoom(sw); wrap.scrollLeft = at * sw - off;
   }
-  setSnap(s) { this.snap = s; this.lastLen = null; }
 
   // Redraw when something changed or the playhead is moving. head = step position or null.
   render(head) {
@@ -110,16 +109,24 @@ class PianoRoll {
     if (head != null) { g.fillStyle = '#ff9a2e'; g.fillRect(head * sw, 0, 2, H); }
   }
 
-  // Piano keys, one row per pitch, aligned with the roll rows. FL naming: MIDI 60 = C5.
+  // Piano keyboard aligned with the roll rows (FL naming: MIDI 60 = C5). A black key fills its own row; a white key
+  // runs from the middle of the black row above it to the middle of the black row below it (or the row edge when
+  // there is no black neighbour, as at E-F and B-C), so the lines between white keys sit in the centre of the black keys.
   _drawKeys() {
-    const k = this.kg, { LO, HI, RH, KEYW: W } = CFG;
+    const k = this.kg, { LO, HI, RH, KEYW: W } = CFG, BW = W * 0.6, isBlack = p => [1, 3, 6, 8, 10].includes(p % 12);
+    const row = p => (HI - p) * RH, lit = p => p === this.hover || p === this.lit;
     k.font = '10px system-ui';
+    k.fillStyle = '#e6e9ec'; k.fillRect(0, 0, W, this.keysCv.height);
     for (let p = LO; p <= HI; p++) {
-      const y = (HI - p) * RH, black = [1, 3, 6, 8, 10].includes(p % 12), on = p === this.hover || p === this.lit;
-      k.fillStyle = on ? '#ffb347' : '#e6e9ec'; k.fillRect(0, y, W, RH);          // every row starts as a white key
-      if (black) { k.fillStyle = on ? '#c77a14' : '#1c1f22'; k.fillRect(0, y + 1, W * 0.62, RH - 2); }
-      else { k.fillStyle = '#9aa1ad'; k.fillRect(0, y + RH - 1, W, 1); }
-      if (p % 12 === 0) { k.fillStyle = '#333'; k.fillText(noteName(p), W - 24, y + RH - 3); }
+      if (isBlack(p)) continue;
+      const top = p < HI && isBlack(p + 1) ? row(p + 1) + RH / 2 : row(p), bot = p > LO && isBlack(p - 1) ? row(p - 1) + RH / 2 : row(p) + RH;
+      if (lit(p)) { k.fillStyle = '#ffb347'; k.fillRect(0, top, W, bot - top); }
+      k.fillStyle = '#9aa1ad'; k.fillRect(0, Math.round(bot) - 1, W, 1);              // line between this white key and the next one down
+      if (p % 12 === 0) { k.fillStyle = '#333'; k.fillText(noteName(p), W - 22, bot - 3); }
+    }
+    for (let p = LO; p <= HI; p++) {                                                   // black keys on top
+      if (!isBlack(p)) continue;
+      k.fillStyle = lit(p) ? '#c77a14' : '#1c1f22'; k.fillRect(0, row(p) + 1, BW, RH - 2);
     }
   }
 
@@ -167,6 +174,7 @@ class PianoRoll {
     if ([c.t, c.d].some(x => !Number.isFinite(x))) return false;
     if (this._collides(c.p, c.t, c.d, new Set([n]))) return false;
     Object.assign(n, { p: c.p, t: c.t, d: c.d, v: c.v });
+    this.lastLen = c.d;
     this.dirty = true; this.ctl.onChange();
     return true;
   }
@@ -204,6 +212,7 @@ class PianoRoll {
         return;
       }
       if (e.button !== 0) return;
+      if (n) this.lastLen = n.d;                              // new notes follow the length of the note last touched
       // second press on the same note within 0.4 s: open its settings instead of starting another drag
       const now = performance.now();
       if (n && !multi && this.lastTap?.n === n && now - this.lastTap.t < 400) { this.lastTap = null; this.ctl.onNoteDetail(n, e.clientX, e.clientY); return; }
@@ -219,7 +228,7 @@ class PianoRoll {
         this.sel = new Set(this.drag.base);                  // a plain tap on empty space clears the selection
       } else {
         this.sel.clear();
-        const len = this.lastLen ?? snap, p = this._pitchAt(y);
+        const len = this.lastLen, p = this._pitchAt(y);
         if (tool === 'paint') {                              // brush: keeps stamping notes end to end while dragging
           this.drag = { mode: 'paint', len, next: clamp(Math.floor(x / sw / snap) * snap, 0, CFG.LEN - snap) };
           this._stamp(x / sw, p);
@@ -353,10 +362,10 @@ class PianoRoll {
     if (L && now - L.t < 500 && Math.hypot(cx - L.cx, cy - L.cy) < 30 && this.notes.includes(L.n)) {
       this.lastTap = null; this._remove([L.n]); this.ctl.onChange(); return;
     }
-    if (n) { this.lastTap = { n, t: now, cx, cy }; this.sel = new Set([n]); this.dirty = true; return; }
+    if (n) { this.lastLen = n.d; this.lastTap = { n, t: now, cx, cy }; this.sel = new Set([n]); this.dirty = true; return; }
     this.sel.clear();
     const { snap } = this, p = this._pitchAt(y), t = clamp(Math.floor(x / this.sw / snap) * snap, 0, CFG.LEN - snap);
-    const d = this._fit(p, t, Math.min(this.lastLen ?? snap, CFG.LEN - t));
+    const d = this._fit(p, t, Math.min(this.lastLen, CFG.LEN - t));
     if (d <= 0) return;
     const note = { p, t, d, v: 100 };
     this.notes.push(note); this.lastTap = { n: note, t: now, cx, cy };
@@ -365,6 +374,7 @@ class PianoRoll {
 
   // Start moving the selection (or resizing, when isResize(group) says the press was on the right edge).
   _startMove(n, x, isResize) {
+    this.lastLen = n.d;
     if (!this.sel.has(n)) this.sel = new Set([n]);          // pressing an unselected note selects just it
     const group = this._selected();
     this.drag = { n, mode: isResize(group) ? 'size' : 'move', dx: x / this.sw - n.t,
