@@ -269,7 +269,7 @@ class PianoRoll {
 
   /* ----- free mode: finger gestures. Mouse pointers never come here (they act like the pencil). -----
      tap empty = add · tap note = select · double tap note = delete · drag empty = scroll
-     drag a note = move · long press a note + release = note settings · long press empty + drag = box select
+     drag a note = move · long press a note + release = note settings · long press empty + sweep = erase like a brush (box select: use the select tool)
      drag a note's right end = resize · two fingers = zoom */
   _isGesture(e) { return e.pointerType === 'touch' && this.ctl.tool() === 'free'; }
 
@@ -297,7 +297,7 @@ class PianoRoll {
         navigator.vibrate?.(15);
         if (n) { this._startMove(n, x, () => false); g.mode = 'drag'; g.held = true; }
         else {
-          this.drag = { mode: 'marquee', x0: g.x, y0: g.y, x: g.x, y: g.y, base: new Set() }; this.sel = new Set(); g.mode = 'drag';
+          this.drag = { mode: 'erase', lx: g.x, ly: g.y }; this._eraseAt(g.x, g.y); g.mode = 'drag';   // long press on empty space, then sweep = brush eraser
         }
         this.dirty = true;
       }, HOLD);
