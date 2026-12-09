@@ -17,7 +17,7 @@ const dbFail = e => say('저장소 오류: ' + (e?.message || e));
 let layoutTimer;
 const wm = new WindowManager($('desk'), $('wintoggles'), $('tabs'), () => {
   clearTimeout(layoutTimer);
-  layoutTimer = setTimeout(() => store.put(ProjectStore.LAYOUT, { ...wm.toJSON(), barFolded: document.body.classList.contains('barfold') }).catch(dbFail), 400);
+  layoutTimer = setTimeout(() => store.put(ProjectStore.LAYOUT, { ...wm.toJSON(), barFolded: document.body.classList.contains('barfold'), sideFolded: document.body.classList.contains('sidefold') }).catch(dbFail), 400);
 });
 $('winreset').onclick = () => wm.resetLayout();
 function foldBar(f) {
@@ -25,7 +25,13 @@ function foldBar(f) {
   $('barfold').setAttribute('aria-expanded', !f); $('barfold').firstChild.src = `icons/ui/${f ? 'up' : 'down'}.png`;
 }
 $('barfold').onclick = () => { foldBar(!document.body.classList.contains('barfold')); wm.onChange(); };
-store.get(ProjectStore.LAYOUT).then(s => { if (s) { wm.restore(s); foldBar(s.barFolded === true); } }).catch(dbFail);
+function foldSide(f) {
+  document.body.classList.toggle('sidefold', f);
+  $('sidetab').setAttribute('aria-expanded', !f); $('sidetab').firstChild.src = `icons/ui/${f ? 'panel-open' : 'panel-close'}.png`;
+}
+$('sidetab').onclick = () => { foldSide(!document.body.classList.contains('sidefold')); wm.onChange(); };
+foldSide(matchMedia('(max-width: 900px)').matches);   // phones start with the panel closed
+store.get(ProjectStore.LAYOUT).then(s => { if (s) { wm.restore(s); foldBar(s.barFolded === true); if (typeof s.sideFolded === 'boolean') foldSide(s.sideFolded); } }).catch(dbFail);
 
 const roll = new PianoRoll(
   { roll: $('roll'), keys: $('keys'), rollWrap: $('rollwrap'), keysWrap: $('keyswrap') },
@@ -72,11 +78,13 @@ function refreshAll() {
 }
 
 /* ----- transport ----- */
-function togglePlay() {
-  const on = scheduler.toggle();
-  $('play').classList.toggle('on', on);
-  roll.dirty = true;
-}
+function showPlaying(on) { $('play').classList.toggle('on', on); roll.dirty = true; }
+function togglePlay() { showPlaying(scheduler.toggle()); }
+scheduler.onEnd = () => showPlaying(false);       // reached the end with repeat off
+$('loop').onclick = () => {
+  scheduler.loop = !scheduler.loop;
+  $('loop').classList.toggle('on', scheduler.loop); $('loop').setAttribute('aria-pressed', scheduler.loop);
+};
 $('play').onclick = togglePlay;
 $('stop').onclick = () => { if (scheduler.playing) togglePlay(); };
 // Shortcuts must work wherever the focus happens to be, except while typing in a text field.

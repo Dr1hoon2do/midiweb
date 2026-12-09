@@ -41,6 +41,7 @@
   </div>
 </header>
 
+<div id="work">
 <main id="desk">
   <section class="win" id="win-patterns" data-title="Patterns" data-label="패턴" data-icon="♫">
     <div class="patbtns"><button id="patadd" title="새 패턴">+ New</button><button id="patclone" title="선택한 패턴 복제">복제</button></div>
@@ -117,6 +118,13 @@
     iPhone은 무음 스위치가 켜져 있으면 소리가 나지 않을 수 있어요.</p>
   </section>
 </main>
+<aside id="side" aria-label="재생 옵션">
+  <h2>Playback</h2>
+  <button id="loop" class="sidebtn on" aria-pressed="true" title="PAT/SONG이 끝나면 마디에 맞춰 처음부터 다시 재생"><img class="ico" src="icons/ui/loop.png" alt=""><span>반복 재생</span></button>
+  <p class="help">켜면 패턴(PAT) 또는 곡(SONG)이 끝난 뒤 마디에 맞춰 처음부터 다시 재생합니다. 끄면 끝에서 멈춥니다.</p>
+</aside>
+<button id="sidetab" title="재생 옵션 패널 열기/닫기" aria-label="재생 옵션 패널" aria-expanded="true"><img class="ico" src="icons/ui/panel-close.png" alt=""></button>
+</div>
 
 <div id="actbar" role="toolbar" aria-label="편집 동작">
   <button id="bar-selectAll" title="전체 선택" aria-label="전체 선택"><img class="ico" src="icons/ui/selectAll.png" alt=""></button>

@@ -28,7 +28,8 @@ header{flex:none;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;pad
 .tools button.on,.wintoggle.on{background:#8a5a1c;border-color:#ff9a2e}
 
 /* ----- desk and windows ----- */
-#desk{flex:1;min-height:0;position:relative;overflow:hidden;background:#1b1f23}
+#work{flex:1;min-height:0;display:flex;position:relative}
+#desk{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden;background:#1b1f23}
 .win{position:absolute;display:flex;flex-direction:column;background:#2b3036;border:1px solid #14181b;border-radius:3px;box-shadow:0 4px 16px rgba(0,0,0,.5);overflow:hidden}
 .win[hidden]{display:none}
 .win.focused{border-color:#ff9a2e}
@@ -50,6 +51,16 @@ header{flex:none;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;pad
 .win-h-ne{top:-4px;right:-4px;cursor:nesw-resize}.win-h-sw{bottom:-4px;left:-4px;cursor:nesw-resize}
 .win-h-nw{top:-4px;left:-4px;cursor:nwse-resize}.win-h-se{bottom:-4px;right:-4px;cursor:nwse-resize}
 #tabs{display:none}
+
+/* ----- right panel (playback options) ----- */
+#side{flex:none;width:176px;padding:10px;background:#2b3036;border-left:1px solid #000;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#side h2{margin:0;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:#8c97a1}
+body.sidefold #side{display:none}
+#sidetab{position:absolute;top:50%;margin-top:-24px;right:176px;z-index:50;width:22px;height:48px;padding:0;border-radius:4px 0 0 4px;border-right:0;background:#2b3036}
+body.sidefold #sidetab{right:0}
+.sidebtn{display:flex;align-items:center;gap:8px;text-align:left}
+.sidebtn .ico{margin:0;opacity:.45}
+.sidebtn.on{background:#8a5a1c;border-color:#ff9a2e}.sidebtn.on .ico{opacity:1}
 
 /* ----- channel rack ----- */
 .patbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -145,6 +156,8 @@ body.pan #roll,body.pan #playlist,body.free #playlist{touch-action:pan-x pan-y} 
   body.barfold #actbar button:not(#barfold){display:none}
   body.barfold #actbar #barfold{border:0;background:#2b3036;border-radius:6px 0 0 0}
   .rolltools [id^=act-]{display:none}
+  #side{position:absolute;right:0;top:0;bottom:0;z-index:40;box-shadow:-6px 0 16px rgba(0,0,0,.5)}
+  #sidetab{width:30px;height:56px}
   #tabs{flex:none;display:flex;background:#3a4047;border-top:1px solid #000;padding-bottom:env(safe-area-inset-bottom)}
   #tabs button{flex:1;min-height:52px;padding:2px;border:0;border-radius:0;background:none;font-size:11px;line-height:1.3}
   #tabs button.on{background:#454c54;color:#ff9a2e;box-shadow:inset 0 3px #ff9a2e}

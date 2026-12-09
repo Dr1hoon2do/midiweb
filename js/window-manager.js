@@ -17,7 +17,7 @@ class WindowManager {
     this.active = 'rack';                         // phone: start on the channel rack
     this.resetLayout(false);
     this.mq.onchange = e => { this.mobile = e.matches; this.applyAll(); };
-    addEventListener('resize', () => { this._fit(); this.applyAll(); });
+    new ResizeObserver(() => { this._fit(); this.applyAll(); }).observe(desk);   // window resize and the side panel opening
   }
 
   /* ----- building ----- */

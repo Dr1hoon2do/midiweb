@@ -5,13 +5,15 @@ class Scheduler {
   constructor(engine, project) {
     this.engine = engine; this.project = project;
     this.playing = false;
+    this.loop = true;               // at the end of the pattern / song: start again (on the bar) or stop
+    this.onEnd = () => {};          // called when playback stopped by itself at the end
     this._step = 0; this._nextT = 0; this._timer = 0; this._q = [];
   }
 
   start() {
     this.engine.resume();
     this.playing = true;
-    this._step = 0; this._nextT = this.engine.now + 0.05; this._q = [];
+    this._step = 0; this._nextT = this.engine.now + 0.05; this._q = []; this._endAt = null;
     this._timer = setInterval(() => this._tick(), 25);
   }
 
@@ -28,6 +30,7 @@ class Scheduler {
   position() {
     if (!this.playing) return null;
     const now = this.engine.now, q = this._q;
+    if (this._endAt != null && now >= this._endAt) { this.stop(); this.onEnd(); return null; }   // last step has finished sounding
     while (q.length > 1 && q[1].t <= now) q.shift();
     if (!q[0] || q[0].t > now) return null;
     return { step: q[0].step, frac: Math.min(1, (now - q[0].t) / q[0].sd) };
@@ -47,6 +50,7 @@ class Scheduler {
         }
       this._q.push({ t, step, sd });
       this._nextT += sd; this._step = (step + 1) % loop;
+      if (this._step === 0 && !this.loop) { this._endAt = this._nextT; return; }   // wrapped past the end: schedule nothing more
     }
   }
 }
