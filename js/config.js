@@ -4,7 +4,7 @@
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const CFG = {
   COARSE,
-  EDGE: COARSE ? 18 : 6,            // px at a note's right end that grabs the resize handle
+  EDGE: COARSE ? 9 : 5,             // px at a note's right end that grabs the resize handle
   LEN: 64,                          // pattern length in 16th-note steps (4 bars)
   LO: 24, HI: 107,                  // piano roll pitch range (C2..B8 in FL naming, MIDI 60 = C5)
   RH: COARSE ? 20 : 12,             // piano roll row height in px

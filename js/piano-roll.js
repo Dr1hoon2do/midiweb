@@ -257,7 +257,7 @@ class PianoRoll {
     this.drag = null; this.dirty = true;
   }
 
-  _onEdge(n, x) { return x > (n.t + n.d) * this.sw - Math.min(CFG.EDGE, n.d * this.sw / 2); }   // right end of a note = resize grip
+  _onEdge(n, x) { return x > (n.t + n.d) * this.sw - Math.min(CFG.EDGE, n.d * this.sw / 3); }   // right end of a note = resize grip
 
   /* ----- free mode: finger gestures. Mouse pointers never come here (they act like the pencil). -----
      tap empty = add · tap note = select · double tap note = delete · drag empty = scroll
