@@ -34,7 +34,7 @@ foldSide(matchMedia(WindowManager.PHONE).matches);   // phones start with the pa
 store.get(ProjectStore.LAYOUT).then(s => { if (s) { wm.restore(s); foldBar(s.barFolded === true); if (typeof s.sideFolded === 'boolean') foldSide(s.sideFolded); } }).catch(dbFail);
 
 const roll = new PianoRoll(
-  { roll: $('roll'), keys: $('keys'), rollWrap: $('rollwrap'), keysWrap: $('keyswrap') },
+  { roll: $('roll'), keys: $('keys'), rollWrap: $('rollwrap'), keysWrap: $('keyswrap'), ruler: $('ruler'), rulerWrap: $('rulerwrap') },
   {
     getNotes: () => project.selChannel != null ? project.notes(project.selPattern, project.selChannel) : null,
     getChannel: () => project.channel(project.selChannel),
@@ -42,6 +42,7 @@ const roll = new PianoRoll(
     tool: () => tools.mode,
     onNoteDetail: (n, x, y) => noteDlg.open(n, x, y),
     isPlaying: () => scheduler.playing,
+    onSeek: step => seekTo('pattern', step),
   }, engine);
 const noteDlg = new NoteDialog(roll);
 
@@ -59,7 +60,7 @@ const rack = new ChannelRack($('rack'), project, engine, {
   },
 });
 const patList = new PatternList(project, { list: $('patlist'), add: $('patadd'), clone: $('patclone') }, () => refreshAll());
-const playlist = new Playlist($('playlist'), project, tools);
+const playlist = new Playlist($('playlist'), project, tools, step => seekTo('song', step));
 // canvases draw nothing while their window is hidden or being resized: redraw when their size changes
 const sizeWatcher = new ResizeObserver(() => { roll.dirty = playlist.dirty = true; });
 sizeWatcher.observe($('rollwrap')); sizeWatcher.observe($('plwrap'));
@@ -116,8 +117,13 @@ addEventListener('keydown', e => {                   // piano roll shortcuts; pl
 for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) $('act-' + act).onclick = $('bar-' + act).onclick = () => roll[act]();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => engine.resume());   // browsers start audio muted until a gesture
 
+// A ruler was pressed: the piano roll's ruler means pattern time, the playlist's means song time, so switch to that mode.
+function seekTo(mode, step) {
+  if (project.mode !== mode) setMode(mode);
+  scheduler.seek(step); roll.dirty = playlist.dirty = true;
+}
 function setMode(m) {
-  project.mode = m;
+  project.mode = m; scheduler.seek(0);                 // positions of the two modes are not comparable
   for (const k of ['pattern', 'song']) { $('mode-' + k).classList.toggle('on', k === m); $('mode-' + k).setAttribute('aria-pressed', k === m); }
   roll.dirty = playlist.dirty = true;
 }
@@ -174,8 +180,9 @@ function loadSamples() {
   const pos = scheduler.position();
   const step = pos && project.mode !== 'song' ? pos.step : null;
   rack.highlight(step ?? -1);
-  roll.render(step == null ? null : step + pos.frac);
-  playlist.render(pos && project.mode === 'song' ? (pos.step + pos.frac) / 16 : null);   // playhead in bars
+  const stopped = !scheduler.playing, song = project.mode === 'song';
+  roll.render(step == null ? null : step + pos.frac, stopped && !song ? scheduler.cursor : null);
+  playlist.render(pos && song ? (pos.step + pos.frac) / 16 : null, stopped && song ? scheduler.cursor / 16 : null);   // playhead in bars
   requestAnimationFrame(frame);
 })();
 

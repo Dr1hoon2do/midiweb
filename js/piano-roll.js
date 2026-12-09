@@ -10,9 +10,9 @@
 // Selection: click a note, Ctrl/Shift+click adds or removes, Ctrl/Shift+drag on empty space boxes notes in.
 // Keys: Ctrl+A select all, Ctrl+C/X/V copy/cut/paste, Delete, Esc (see handleKey).
 class PianoRoll {
-  // els = {roll, keys, rollWrap, keysWrap}
+  // els = {roll, keys, rollWrap, keysWrap, ruler, rulerWrap}
   // ctl = {getNotes() -> note array or null, getChannel() -> channel or undefined, onChange(),
-  //        tool() -> 'free'|'draw'|'paint'|'erase'|'select'|'pan', onNoteDetail(note, clientX, clientY), isPlaying()}
+  //        tool() -> 'free'|'draw'|'paint'|'erase'|'select'|'pan', onNoteDetail(note, clientX, clientY), isPlaying(), onSeek(step)}
   constructor(els, ctl, engine) {
     this.ctl = ctl; this.engine = engine;
     this.rollCv = els.roll; this.keysCv = els.keys;
@@ -28,7 +28,9 @@ class PianoRoll {
     this.sel = new Set();    // selected notes (may hold notes of other channels/patterns; they simply don't show)
     this.clip = null;        // clipboard: copied notes, kept across channels and patterns
     this.ptr = 0;            // last pointer position in steps, where Ctrl+V pastes
-    this.rollWrap.onscroll = () => { this.keysWrap.scrollTop = this.rollWrap.scrollTop; };   // keyboard follows vertical scroll
+    this.rulerCv = els.ruler; this.rulerG = els.ruler.getContext('2d'); this.rulerWrap = els.rulerWrap;
+    this.rollWrap.onscroll = () => { this.keysWrap.scrollTop = this.rollWrap.scrollTop; this.rulerWrap.scrollLeft = this.rollWrap.scrollLeft; };   // keyboard follows vertical scroll, ruler horizontal
+    this._bindRuler();
     this._bindKeys();
     this._bindRoll();
     this._resize();
@@ -47,21 +49,23 @@ class PianoRoll {
   }
 
   // Redraw when something changed or the playhead is moving. head = step position or null.
-  render(head) {
-    if (!this.dirty && head === this._lastHead) return;
-    this._lastHead = head; this.dirty = false;
+  render(head, cursor = null) {
+    if (!this.dirty && head === this._lastHead && cursor === this._lastCursor) return;
+    this._lastHead = head; this._lastCursor = cursor; this.dirty = false;
     // the roll's horizontal scrollbar shortens its viewport; match it or the keyboard drifts at the bottom
     const h = this.rollWrap.clientHeight + 'px';
     if (this.keysWrap.style.height !== h) { this.keysWrap.style.height = h; this.keysWrap.scrollTop = this.rollWrap.scrollTop; }
     if (!this._placed && this.rollWrap.clientHeight) {             // first time visible: start around C6, not at the top of the range
       this._placed = true; this.rollWrap.scrollTop = (CFG.HI - 76) * CFG.RH;
     }
-    this._drawRoll(head); this._drawKeys();
+    this.rulerWrap.style.marginRight = (this.rollWrap.offsetWidth - this.rollWrap.clientWidth) + 'px';   // match the roll's vertical scrollbar
+    this.rulerWrap.scrollLeft = this.rollWrap.scrollLeft;
+    this._drawRoll(head, cursor); this._drawKeys(); this._drawRuler(head, cursor);
   }
 
   /* ----- geometry ----- */
   _resize() {
-    this.rollCv.width = CFG.LEN * this.sw;
+    this.rollCv.width = this.rulerCv.width = CFG.LEN * this.sw; this.rulerCv.height = 22;
     this.rollCv.height = this.keysCv.height = (CFG.HI - CFG.LO + 1) * CFG.RH;
     this.keysCv.width = CFG.KEYW;
     this.dirty = true;
@@ -84,7 +88,7 @@ class PianoRoll {
     }
   }
 
-  _drawRoll(head) {
+  _drawRoll(head, cursor) {
     const { g, sw } = this, { LO, HI, RH } = CFG, W = this.rollCv.width, H = this.rollCv.height;
     const hue = hueOf(this.ctl.getChannel()?.id ?? 1);
     for (let p = LO; p <= HI; p++) {
@@ -106,7 +110,33 @@ class PianoRoll {
       g.fillStyle = 'rgba(255,255,255,.12)'; g.strokeStyle = '#fff';
       g.fillRect(m.x0, m.y0, m.x - m.x0, m.y - m.y0); g.strokeRect(m.x0 + .5, m.y0 + .5, m.x - m.x0, m.y - m.y0);
     }
+    if (cursor != null) { g.fillStyle = 'rgba(255,154,46,.55)'; g.fillRect(cursor * sw, 0, 1, H); }      // where play will start
     if (head != null) { g.fillStyle = '#ff9a2e'; g.fillRect(head * sw, 0, 2, H); }
+  }
+
+  // Bar ruler above the roll. Press or drag on it to choose where playback starts / jumps to (nearest beat).
+  _drawRuler(head, cursor) {
+    const g = this.rulerG, W = this.rulerCv.width, H = this.rulerCv.height, { sw } = this;
+    g.fillStyle = '#3a4047'; g.fillRect(0, 0, W, H);
+    g.font = '11px system-ui'; g.fillStyle = '#c9d1d8';
+    for (let s = 0; s <= CFG.LEN; s += 4) {
+      const bar = s % 16 === 0;
+      g.fillStyle = bar ? '#e8edf1' : '#7d8792'; g.fillRect(s * sw, bar ? 0 : H - 7, 1, bar ? H : 7);
+      if (bar && s < CFG.LEN) { g.fillStyle = '#e8edf1'; g.fillText(s / 16 + 1, s * sw + 4, 12); }
+    }
+    const mark = cursor ?? head;
+    if (mark != null) { g.fillStyle = '#ff9a2e'; g.beginPath(); g.moveTo(mark * sw - 6, 0); g.lineTo(mark * sw + 6, 0); g.lineTo(mark * sw, 10); g.fill(); g.fillRect(mark * sw, 0, 1, H); }
+    if (head != null) { g.fillStyle = '#7ed957'; g.fillRect(head * sw, 0, 2, H); }
+  }
+
+  _bindRuler() {
+    const cv = this.rulerCv, seek = e => {
+      const step = Math.round(this._pos(e, cv)[0] / this.sw / 4) * 4;
+      this.ctl.onSeek(clamp(step, 0, CFG.LEN - 1));
+    };
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); this.seeking = true; seek(e); };
+    cv.onpointermove = e => { if (this.seeking) seek(e); };
+    cv.onpointerup = cv.onpointercancel = () => { this.seeking = false; };
   }
 
   // Piano keyboard aligned with the roll rows (FL naming: MIDI 60 = C5). A black key fills its own row; a white key

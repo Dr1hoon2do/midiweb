@@ -7,9 +7,9 @@ class Playlist {
   static RH = CFG.COARSE ? 44 : 32;   // px per row
   static RULER = 18;     // px of bar numbers on top
 
-  // tools = {erase, pan} (getters on the shared tool state)
-  constructor(canvas, project, tools) {
-    this.cv = canvas; this.g = canvas.getContext('2d'); this.project = project; this.tools = tools;
+  // tools = {erase, pan} (getters on the shared tool state); onSeek(step) = the ruler was pressed (step = song position in 16th steps)
+  constructor(canvas, project, tools, onSeek) {
+    this.cv = canvas; this.g = canvas.getContext('2d'); this.project = project; this.tools = tools; this.onSeek = onSeek;
     this.dirty = true; this.drag = null;
     canvas.width = CFG.BARS * Playlist.BW;
     canvas.height = Playlist.RULER + CFG.ROWS * Playlist.RH;
@@ -21,16 +21,18 @@ class Playlist {
   }
 
   // head = playhead in bars (song mode) or null.
-  render(head) {
-    if (!this.dirty && head === this._lastHead) return;
-    this._lastHead = head; this.dirty = false;
+  render(head, cursor = null) {
+    if (!this.dirty && head === this._lastHead && cursor === this._lastCursor) return;
+    this._lastHead = head; this._lastCursor = cursor; this.dirty = false;
     const { g, project } = this, { BW, RH, RULER } = Playlist, W = this.cv.width, H = this.cv.height;
     g.clearRect(0, 0, W, H);
     for (let r = 0; r < CFG.ROWS; r++) { g.fillStyle = r % 2 ? '#2a2f35' : '#31373d'; g.fillRect(0, RULER + r * RH, W, RH); }
     g.font = '10px system-ui';
+    g.fillStyle = '#3a4047'; g.fillRect(0, 0, W, RULER);
     for (let b = 0; b <= CFG.BARS; b++) {
       g.fillStyle = b % 4 === 0 ? '#0f1316' : '#232830'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER, 1, H);
-      if (b % 4 === 0 && b < CFG.BARS) { g.fillStyle = '#9aa4b5'; g.fillText(b + 1, b * BW + 3, 12); }
+      g.fillStyle = '#7d8792'; g.fillRect(b * BW, RULER - 5, 1, 5);
+      if (b % 4 === 0 && b < CFG.BARS) { g.fillStyle = '#e8edf1'; g.fillText(b + 1, b * BW + 3, 12); }
     }
     for (const c of project.playlist) {
       const pat = project.pattern(c.pattern), x = c.bar * BW + 1, y = RULER + c.row * RH + 2, w = Project.CLIP_BARS * BW - 2;
@@ -39,7 +41,8 @@ class Playlist {
       g.save(); g.beginPath(); g.rect(x, y, w, RH - 4); g.clip();
       g.fillStyle = '#fff'; g.fillText(pat.name, x + 4, y + RH / 2 + 2); g.restore();
     }
-    if (head != null) { g.fillStyle = '#ff9a2e'; g.fillRect(head * BW, 0, 2, H); }
+    if (cursor != null) { g.fillStyle = '#ff9a2e'; g.beginPath(); g.moveTo(cursor * BW - 5, 0); g.lineTo(cursor * BW + 5, 0); g.lineTo(cursor * BW, 9); g.fill(); g.fillRect(cursor * BW, 0, 1, H); }
+    if (head != null) { g.fillStyle = '#7ed957'; g.fillRect(head * BW, 0, 2, H); }
   }
 
   _cell(e) {
@@ -66,7 +69,16 @@ class Playlist {
     this.dirty = true;
   }
 
+  // Press / drag on the bar ruler: jump the play position to the nearest beat.
+  _seek(e) {
+    const r = this.cv.getBoundingClientRect(), beat = Math.round((e.clientX - r.left) / Playlist.BW * 4);
+    this.onSeek(clamp(beat, 0, CFG.BARS * 4 - 1) * 4);
+  }
+
   _down(e) {
+    if (e.button === 0 && e.clientY - this.cv.getBoundingClientRect().top < Playlist.RULER) {
+      this.drag = { seek: true }; this.cv.setPointerCapture(e.pointerId); this._seek(e); return;
+    }
     if (this.tools.pan) return;                      // scroll tool: let the page scroll
     if (this.tools.free && e.pointerType === 'touch') { this.tapDown = { x: e.clientX, y: e.clientY }; return; }
     const { bar, row } = this._cell(e), { project } = this;
@@ -92,6 +104,7 @@ class Playlist {
 
   _move(e) {
     if (!this.drag) return;
+    if (this.drag.seek) { this._seek(e); return; }
     const { bar, row } = this._cell(e);
     if (this.drag.erase) {
       const hit = this._clipAt(bar, row);

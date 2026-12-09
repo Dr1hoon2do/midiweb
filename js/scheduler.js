@@ -5,6 +5,7 @@ class Scheduler {
   constructor(engine, project) {
     this.engine = engine; this.project = project;
     this.playing = false;
+    this.cursor = 0;                // step where playback starts (set by clicking a ruler)
     this.loop = true;               // at the end of the pattern / song: start again (on the bar) or stop
     this.onEnd = () => {};          // called when playback stopped by itself at the end
     this._step = 0; this._nextT = 0; this._timer = 0; this._q = [];
@@ -13,7 +14,7 @@ class Scheduler {
   start() {
     this.engine.resume();
     this.playing = true;
-    this._step = 0; this._nextT = this.engine.now + 0.05; this._q = []; this._endAt = null;
+    this._step = this.cursor % this.project.loopSteps(); this._nextT = this.engine.now + 0.05; this._q = []; this._endAt = null;
     this._timer = setInterval(() => this._tick(), 25);
   }
 
@@ -21,6 +22,12 @@ class Scheduler {
     this.playing = false;
     clearInterval(this._timer);
     this._q = [];
+  }
+
+  // Move the start position (and, while playing, jump there now). step is in steps of the current mode's loop.
+  seek(step) {
+    this.cursor = clamp(Math.floor(step), 0, this.project.loopSteps() - 1);
+    if (this.playing) { this._step = this.cursor; this._nextT = this.engine.now + 0.05; this._q = []; this._endAt = null; }
   }
 
   toggle() { this.playing ? this.stop() : this.start(); return this.playing; }

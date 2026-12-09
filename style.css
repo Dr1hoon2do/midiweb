@@ -94,6 +94,10 @@ body.sidefold #sidetab{right:0}
 
 /* ----- piano roll ----- */
 .rolltools{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+#rulerrow{flex:none;display:flex}
+#rulerspacer{width:53px;flex:none}
+#rulerwrap{flex:1;min-width:0;overflow:hidden;border:1px solid #000;border-bottom:0;background:#3a4047}
+#ruler{cursor:pointer}
 #rollrow{flex:1;min-height:0;display:flex}
 #keyswrap{overflow:hidden;width:52px;flex:none;background:#1b1f23;border:1px solid #000;border-right:0}
 #rollwrap{overflow:auto;flex:1;min-width:0;background:#1b1f23;border:1px solid #000}
