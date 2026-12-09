@@ -65,7 +65,7 @@ class PianoRoll {
 
   /* ----- geometry ----- */
   _resize() {
-    this.rollCv.width = this.rulerCv.width = CFG.LEN * this.sw; this.rulerCv.height = 22;
+    this.rollCv.width = this.rulerCv.width = CFG.LEN * this.sw; this.rulerCv.height = CFG.COARSE ? 32 : 26;
     this.rollCv.height = this.keysCv.height = (CFG.HI - CFG.LO + 1) * CFG.RH;
     this.keysCv.width = CFG.KEYW;
     this.dirty = true;
@@ -117,12 +117,14 @@ class PianoRoll {
   // Bar ruler above the roll. Press or drag on it to choose where playback starts / jumps to (nearest beat).
   _drawRuler(head, cursor) {
     const g = this.rulerG, W = this.rulerCv.width, H = this.rulerCv.height, { sw } = this;
-    g.fillStyle = '#3a4047'; g.fillRect(0, 0, W, H);
-    g.font = '11px system-ui'; g.fillStyle = '#c9d1d8';
+    g.fillStyle = '#505964'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1b1f23'; g.fillRect(0, H - 1, W, 1);
     for (let s = 0; s <= CFG.LEN; s += 4) {
-      const bar = s % 16 === 0;
-      g.fillStyle = bar ? '#e8edf1' : '#7d8792'; g.fillRect(s * sw, bar ? 0 : H - 7, 1, bar ? H : 7);
-      if (bar && s < CFG.LEN) { g.fillStyle = '#e8edf1'; g.fillText(s / 16 + 1, s * sw + 4, 12); }
+      const bar = s % 16 === 0, x = s * sw;
+      g.fillStyle = bar ? '#ffffff' : '#9aa4af'; g.fillRect(x, bar ? 0 : H - 10, bar ? 2 : 1, bar ? H : 10);
+      if (s >= CFG.LEN) break;
+      if (bar) { g.font = 'bold 14px system-ui'; g.fillStyle = '#ffffff'; g.fillText(s / 16 + 1, x + 6, 16); }
+      else if (sw >= 10) { g.font = '10px system-ui'; g.fillStyle = '#c4ccd4'; g.fillText(`${s / 16 + 1 | 0}.${s % 16 / 4 + 1}`, x + 3, H - 12); }   // beat: bar.beat
     }
     const mark = cursor ?? head;
     if (mark != null) { g.fillStyle = '#ff9a2e'; g.beginPath(); g.moveTo(mark * sw - 6, 0); g.lineTo(mark * sw + 6, 0); g.lineTo(mark * sw, 10); g.fill(); g.fillRect(mark * sw, 0, 1, H); }

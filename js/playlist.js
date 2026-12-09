@@ -5,7 +5,7 @@
 class Playlist {
   static BW = 28;        // px per bar
   static RH = CFG.COARSE ? 44 : 32;   // px per row
-  static RULER = 18;     // px of bar numbers on top
+  static RULER = CFG.COARSE ? 28 : 22;   // px of bar numbers on top (also the seek strip)
 
   // tools = {erase, pan} (getters on the shared tool state); onSeek(step) = the ruler was pressed (step = song position in 16th steps)
   constructor(canvas, project, tools, onSeek) {
@@ -28,11 +28,11 @@ class Playlist {
     g.clearRect(0, 0, W, H);
     for (let r = 0; r < CFG.ROWS; r++) { g.fillStyle = r % 2 ? '#2a2f35' : '#31373d'; g.fillRect(0, RULER + r * RH, W, RH); }
     g.font = '10px system-ui';
-    g.fillStyle = '#3a4047'; g.fillRect(0, 0, W, RULER);
+    g.fillStyle = '#505964'; g.fillRect(0, 0, W, RULER);
     for (let b = 0; b <= CFG.BARS; b++) {
       g.fillStyle = b % 4 === 0 ? '#0f1316' : '#232830'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER, 1, H);
-      g.fillStyle = '#7d8792'; g.fillRect(b * BW, RULER - 5, 1, 5);
-      if (b % 4 === 0 && b < CFG.BARS) { g.fillStyle = '#e8edf1'; g.fillText(b + 1, b * BW + 3, 12); }
+      g.fillStyle = b % 4 === 0 ? '#fff' : '#9aa4af'; g.fillRect(b * BW, b % 4 === 0 ? 0 : RULER - 8, b % 4 === 0 ? 2 : 1, b % 4 === 0 ? RULER : 8);
+      if (b < CFG.BARS && (b % 4 === 0 || BW >= 28)) { g.font = b % 4 === 0 ? 'bold 12px system-ui' : '10px system-ui'; g.fillStyle = b % 4 === 0 ? '#fff' : '#c4ccd4'; g.fillText(b + 1, b * BW + 4, RULER - 8); }
     }
     for (const c of project.playlist) {
       const pat = project.pattern(c.pattern), x = c.bar * BW + 1, y = RULER + c.row * RH + 2, w = Project.CLIP_BARS * BW - 2;
