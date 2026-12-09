@@ -193,7 +193,8 @@ class PianoRoll {
       const [x, y] = this._pos(e, cv), n = this._hit(x, y), { sw, snap } = this, multi = e.ctrlKey || e.metaKey || e.shiftKey;
       this.ptr = x / sw;                                      // where Paste goes (also set by taps, which don't move)
       if (e.button === 2 || tool === 'erase') {               // right click (or eraser tool) deletes
-        if (n) { this._remove([n]); this.ctl.onChange(); }
+        this.drag = { mode: 'erase', lx: x, ly: y };             // keep the button/finger down and sweep to erase like a brush
+        this._eraseAt(x, y); cv.setPointerCapture(e.pointerId);
         return;
       }
       if (e.button !== 0) return;
@@ -243,6 +244,11 @@ class PianoRoll {
   _dragTo(x, y) {
     const d = this.drag, p = this._pitchAt(y), { sw, snap } = this;
     if (!d) return;
+    if (d.mode === 'erase') {                                // erase along the path, so a fast sweep skips nothing
+      const n = Math.ceil(Math.hypot(x - d.lx, y - d.ly) / 4);
+      for (let i = 1; i <= n; i++) this._eraseAt(d.lx + (x - d.lx) * i / n, d.ly + (y - d.ly) * i / n);
+      d.lx = x; d.ly = y; return;
+    }
     if (d.mode === 'paint') this._stamp(x / sw, p);
     else if (d.mode === 'marquee') this._marquee(d, x, y);
     else if (d.mode === 'size') d.n.d = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, CFG.LEN - d.n.t);
@@ -256,6 +262,8 @@ class PianoRoll {
     if (this.drag && this.drag.mode !== 'marquee') this.ctl.onChange();
     this.drag = null; this.dirty = true;
   }
+
+  _eraseAt(x, y) { const n = this._hit(x, y); if (n) { this._remove([n]); } }
 
   _onEdge(n, x) { return x > (n.t + n.d) * this.sw - Math.min(CFG.EDGE, n.d * this.sw / 3); }   // right end of a note = resize grip
 

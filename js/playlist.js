@@ -73,7 +73,9 @@ class Playlist {
     if (row < 0 || row >= CFG.ROWS) return;
     let clip = this._clipAt(bar, row);
     if (e.button === 2 || (e.button === 0 && this.tools.erase)) {
+      this.drag = { erase: true };                    // sweep with the button/finger down to erase several clips
       if (clip) { project.playlist.splice(project.playlist.indexOf(clip), 1); this.dirty = true; }
+      this.cv.setPointerCapture(e.pointerId);
       return;
     }
     if (e.button !== 0) return;
@@ -90,7 +92,13 @@ class Playlist {
 
   _move(e) {
     if (!this.drag) return;
-    const { bar, row } = this._cell(e), { clip, dx } = this.drag;
+    const { bar, row } = this._cell(e);
+    if (this.drag.erase) {
+      const hit = this._clipAt(bar, row);
+      if (hit) { this.project.playlist.splice(this.project.playlist.indexOf(hit), 1); this.dirty = true; }
+      return;
+    }
+    const { clip, dx } = this.drag;
     const b = clamp(bar - dx, 0, CFG.BARS - Project.CLIP_BARS), r = clamp(row, 0, CFG.ROWS - 1);
     if ((b !== clip.bar || r !== clip.row) && this.project.canPlace(clip, b, r)) { clip.bar = b; clip.row = r; this.dirty = true; }
   }
