@@ -78,7 +78,8 @@ class Project {
       !this.playlist.some(c => c !== clip && c.row === row && c.bar < bar + len && bar < c.bar + this.patternBars(c.pattern));
   }
   get songBars() { return Math.max(CFG.LEN / 16, ...this.playlist.map(c => c.bar + this.patternBars(c.pattern))); }
-  get playlistBars() { return Math.min(CFG.MAX_PL_BARS, Math.max(CFG.BARS, this.songBars + 8)); }   // the timeline always has room to go on
+  viewBars = 0;   // bars the user has scrolled into (not saved)
+  get playlistBars() { return Math.min(CFG.MAX_PL_BARS, Math.max(CFG.BARS, this.songBars + 8, this.viewBars | 0)); }   // the timeline always has room to go on
   loopSteps() { return (this.mode === 'song' ? this.songBars : this.patternBars()) * 16; }
 
   // Patterns sounding at a global step, with the step inside that pattern.

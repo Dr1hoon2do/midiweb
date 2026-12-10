@@ -7,16 +7,41 @@ class ChannelRack {
     this.root = container; this.project = project; this.engine = engine; this.hooks = hooks;
     this.rows = new Map();                           // channel id -> step buttons
     this.rowEls = new Map();                         // channel id -> row element
+    this.pat = null; this.reach = 0;                  // reach = bars scrolled into (the rack keeps growing as you scroll right)
     this.steps = 0;                                  // steps shown = the pattern's length
     this.cur = -1;
+    container.addEventListener('scroll', () => this._onScroll(), { passive: true });
   }
 
   render() {
     const { project } = this;
     this.rows.clear(); this.rowEls.clear(); this.cur = -1;
-    this.steps = project.patternBars() * 16;
+    if (this.pat !== project.selPattern) { this.pat = project.selPattern; this.reach = 0; }
+    this.steps = this._want() * 16;
     this.root.replaceChildren(...project.channels.map(ch => this._row(ch)));
     this.sync();
+  }
+
+  // Step buttons from..to for one channel.
+  _btns(ch, from, to) {
+    return Array.from({ length: to - from }, (_, k) => {
+      const i = from + k;
+      const b = document.createElement('button');
+      b.className = 'st' + (i % 4 === 0 ? ' q' : '') + (i % 16 === 0 && i ? ' bar' : '');
+      b.setAttribute('aria-label', `${ch.name} step ${i + 1}`);
+      b.oncontextmenu = e => e.preventDefault();
+      const paint = e => {                           // used for press and for dragging over steps
+        if (e.buttons & 2 || (e.buttons & 1 && this.hooks.isErase())) this._remove(ch, i, b);
+        else if (e.buttons & 1) this._add(ch, i, b);
+      };
+      // Mouse: press and drag-over paint. Touch: only a tap counts, so scrolling the long row never adds notes.
+      let touched = false;
+      b.onpointerdown = e => { touched = e.pointerType === 'touch'; if (!touched) paint(e); };
+      b.onpointerenter = e => { if (e.pointerType !== 'touch') paint(e); };
+      b.onclick = () => { if (touched) this.hooks.isErase() || (this.hooks.isFree() && b.classList.contains('on')) ? this._remove(ch, i, b) : this._add(ch, i, b); };   // free mode: tapping a lit step turns it off
+      b.onkeydown = e => { touched = false; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
+      return b;
+    });
   }
 
   _row(ch) {
@@ -57,29 +82,30 @@ class ChannelRack {
     }
     head.append(del);
 
-    const btns = Array.from({ length: this.steps }, (_, i) => {
-      const b = document.createElement('button');
-      b.className = 'st' + (i % 4 === 0 ? ' q' : '') + (i % 16 === 0 && i ? ' bar' : '');
-      b.setAttribute('aria-label', `${ch.name} step ${i + 1}`);
-      b.oncontextmenu = e => e.preventDefault();
-      const paint = e => {                           // used for press and for dragging over steps
-        if (e.buttons & 2 || (e.buttons & 1 && this.hooks.isErase())) this._remove(ch, i, b);
-        else if (e.buttons & 1) this._add(ch, i, b);
-      };
-      // Mouse: press and drag-over paint. Touch: only a tap counts, so scrolling the long row never adds notes.
-      let touched = false;
-      b.onpointerdown = e => { touched = e.pointerType === 'touch'; if (!touched) paint(e); };
-      b.onpointerenter = e => { if (e.pointerType !== 'touch') paint(e); };
-      b.onclick = () => { if (touched) this.hooks.isErase() || (this.hooks.isFree() && b.classList.contains('on')) ? this._remove(ch, i, b) : this._add(ch, i, b); };   // free mode: tapping a lit step turns it off
-      b.onkeydown = e => { touched = false; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
-      return b;
-    });
+    const btns = this._btns(ch, 0, this.steps);
     this.rows.set(ch.id, btns); this.rowEls.set(ch.id, row);
     const steps = document.createElement('div');       // own element so phones can put it under the header line
     steps.className = 'steps';
     steps.append(...btns);
     row.append(head, steps);
     return row;
+  }
+
+  // Bars to show: the pattern plus one empty bar, or as far as the user has scrolled.
+  _want() { return Math.min(CFG.MAX_BARS, Math.max(this.project.patternBars() + 1, this.reach)); }
+
+  // Scrolled near the right end: append more bars without rebuilding (a rebuild would stop a touch fling).
+  _onScroll() {
+    const first = this.root.querySelector('.steps'); if (!first || !this.steps) return;
+    const bars = this.steps / 16, barPx = first.scrollWidth / bars, need = Math.ceil((this.root.scrollLeft + this.root.clientWidth) / barPx) + 1;
+    if (need <= this.reach || need <= bars) return;
+    this.reach = need; const to = this._want() * 16;
+    if (to <= this.steps) return;
+    for (const ch of this.project.channels) {
+      const btns = this.rows.get(ch.id), add = this._btns(ch, this.steps, to);
+      btns.push(...add); this.rowEls.get(ch.id).querySelector('.steps').append(...add);
+    }
+    this.steps = to; this.sync();
   }
 
   _markSelected() { for (const [id, row] of this.rowEls) row.classList.toggle('sel', id === this.project.selChannel); }
@@ -105,7 +131,7 @@ class ChannelRack {
 
   // Refresh step buttons from the selected pattern's notes (after piano roll edits, pattern switch, load).
   sync() {
-    if (this.project.patternBars() * 16 !== this.steps) { this.render(); return; }   // the pattern grew or shrank: more / fewer step buttons
+    if (this._want() * 16 !== this.steps) { this.render(); return; }   // the pattern grew or shrank: more / fewer step buttons
     const pat = this.project.pattern(this.project.selPattern);
     for (const [id, btns] of this.rows) {
       const starts = new Set((pat.notes[id] ?? []).map(n => Math.floor(n.t)));

@@ -24,6 +24,7 @@ class PianoRoll {
     this.g = els.roll.getContext('2d'); this.kg = els.keys.getContext('2d');
     this.sw = 24;            // step width in px (zoom)
     this.rh = CFG.RH;        // row height in px (zoom)
+    this.reach = 0;          // bars scrolled into: the roll keeps growing as you scroll right
     this.snap = 1;           // grid: notes sit on 16th steps
     this.lastLen = 2;        // length of newly added notes: 2 steps at first, then the note last selected / touched / resized
     this.hover = null;       // pitch under the pointer, highlighted on the keyboard
@@ -82,7 +83,7 @@ class PianoRoll {
 
   // The pattern grows with its notes: show it plus one empty bar, so there is always room to place further right.
   _syncSteps(force) {
-    const pat = this.ctl.getBars(), bars = Math.min(CFG.MAX_BARS, pat + 1);
+    const pat = this.ctl.getBars(), bars = Math.min(CFG.MAX_BARS, Math.max(pat + 1, this.reach));   // shortcut: reach isn't reset when another pattern is picked
     if (!force && pat === this.patBars && bars === this.bars) return;
     this.patBars = pat; this.bars = bars; this.steps = bars * 16; this.dirty = true;
     this.spacer.style.width = this.steps * this.sw + 'px';
@@ -265,6 +266,10 @@ class PianoRoll {
       this.zoomAt(e.altKey ? null : this.sw * f, e.shiftKey ? null : this.rh * f, e.clientX, e.clientY);
     }, { passive: false });
     this._bindTouch(cv);
+    cv.addEventListener('scroll', () => {                   // near the right end: show one more bar
+      const need = Math.ceil((cv.scrollLeft + cv.clientWidth) / (16 * this.sw)) + 1;
+      if (need > this.bars) { this.reach = need; this._syncSteps(true); }
+    }, { passive: true });
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
     cv.onpointerdown = e => {
       const tool = this.ctl.tool();

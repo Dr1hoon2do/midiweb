@@ -19,6 +19,10 @@ class Playlist {
     canvas.onpointermove = e => this._touchMove(e);
     canvas.onpointerup = e => this._touchUp(e);
     canvas.onpointercancel = e => { this.fingers.delete(e.pointerId); this.pinch = this.scroll = this.tapDown = null; };
+    this.wrap.addEventListener('scroll', () => {    // near the right end: the timeline grows with the scrolling
+      const need = Math.ceil((this.wrap.scrollLeft + this.wrap.clientWidth) / this.bw) + 4;
+      if (need > project.playlistBars) { project.viewBars = need; this._fit(); }
+    }, { passive: true });
     this.wrap.addEventListener('wheel', e => {      // Ctrl + wheel (or trackpad pinch): both axes, +Shift horizontal only, +Alt vertical only
       if (!e.ctrlKey) return;
       e.preventDefault(); const f = Math.exp(-(e.deltaY || e.deltaX) * 0.01);

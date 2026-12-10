@@ -2,7 +2,7 @@
 // Shared constants. Change the pattern size or pitch range here only.
 // Touch screens get bigger targets: taller piano rows, a wider note-resize edge, taller playlist rows.
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const BUILD = '20261210b';                  // keep equal to the ?v= on the script tags in index.html; shown in the Project window
+const BUILD = '20261210c';                  // keep equal to the ?v= on the script tags in index.html; shown in the Project window
 const CFG = {
   COARSE,
   EDGE: COARSE ? 9 : 5,             // px at a note's right end that grabs the resize handle
