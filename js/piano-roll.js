@@ -23,6 +23,7 @@ class PianoRoll {
     this.bars = this.patBars = this.steps / 16; this.steps = this.bars * 16;   // shown bars (pattern + one empty bar to grow into) / pattern bars
     this.g = els.roll.getContext('2d'); this.kg = els.keys.getContext('2d');
     this.sw = 24;            // step width in px (zoom)
+    this.rh = CFG.RH;        // row height in px (zoom)
     this.snap = 1;           // grid: notes sit on 16th steps
     this.lastLen = 2;        // length of newly added notes: 2 steps at first, then the note last selected / touched / resized
     this.hover = null;       // pitch under the pointer, highlighted on the keyboard
@@ -43,14 +44,14 @@ class PianoRoll {
 
   get notes() { return this.ctl.getNotes() ?? []; }
 
-  setZoom(sw) { this.sw = sw; this.dirty = true; this._syncSteps(true); }
-
-  // Zoom horizontally, keeping the step under clientX where it is on screen.
-  zoomAt(sw, clientX) {
-    sw = clamp(sw, 8, 48);
-    if (sw === this.sw) return;
-    const wrap = this.rollWrap, off = clientX - wrap.getBoundingClientRect().left, at = (wrap.scrollLeft + off) / this.sw;
-    this.setZoom(sw); wrap.scrollLeft = at * sw - off;
+  // Zoom both axes (null = keep that axis), keeping the point under (clientX, clientY) where it is on screen.
+  zoomAt(sw, rh, clientX, clientY) {
+    sw = sw == null ? this.sw : clamp(sw, 4, 48); rh = rh == null ? this.rh : clamp(rh, 6, CFG.RH * 2.5);
+    if (sw === this.sw && rh === this.rh) return;
+    const wrap = this.rollWrap, r = wrap.getBoundingClientRect(), ox = clientX - r.left, oy = clientY - r.top;
+    const ax = (wrap.scrollLeft + ox) / this.sw, ay = (wrap.scrollTop + oy) / this.rh;
+    this.sw = sw; this.rh = rh; this.dirty = true; this._syncSteps(true);
+    wrap.scrollLeft = ax * sw - ox; wrap.scrollTop = ay * rh - oy;
   }
 
   // Redraw when something changed or the playhead moved by a pixel. head = step position or null.
@@ -62,7 +63,7 @@ class PianoRoll {
     if (!this.vw) this._viewport();
     this._syncSteps();
     if (!this._placed && this.vh) {                                // first time visible: start around C6, not at the top of the range
-      this._placed = true; this.rollWrap.scrollTop = (CFG.HI - 76) * CFG.RH;
+      this._placed = true; this.rollWrap.scrollTop = (CFG.HI - 76) * this.rh;
     }
     this._drawRoll(head, cursor); this._drawRuler(head, cursor);
     if (full) this._drawKeys();                                    // the keyboard doesn't change while only the playhead moves
@@ -85,23 +86,23 @@ class PianoRoll {
     if (!force && pat === this.patBars && bars === this.bars) return;
     this.patBars = pat; this.bars = bars; this.steps = bars * 16; this.dirty = true;
     this.spacer.style.width = this.steps * this.sw + 'px';
-    this.spacer.style.height = (CFG.HI - CFG.LO + 1) * CFG.RH + 'px';
+    this.spacer.style.height = (CFG.HI - CFG.LO + 1) * this.rh + 'px';
   }
 
   // Pointer position in roll content coordinates (px from the start of the pattern / from the top pitch).
   _pos(e) { const r = this.rollWrap.getBoundingClientRect(); return [e.clientX - r.left + this.rollWrap.scrollLeft, e.clientY - r.top + this.rollWrap.scrollTop]; }
   _onScrollbar(e) { const r = this.rollWrap.getBoundingClientRect(); return e.clientX - r.left >= this.rollWrap.clientWidth || e.clientY - r.top >= this.rollWrap.clientHeight; }
-  _pitchAt(y) { return clamp(CFG.HI - Math.floor(y / CFG.RH), CFG.LO, CFG.HI); }
+  _pitchAt(y) { return clamp(CFG.HI - Math.floor(y / this.rh), CFG.LO, CFG.HI); }
   _hit(x, y) {
     const { sw } = this;
     return this.notes.findLast(n =>
       x >= n.t * sw && x < (n.t + n.d) * sw &&
-      y >= (CFG.HI - n.p) * CFG.RH && y < (CFG.HI - n.p + 1) * CFG.RH);
+      y >= (CFG.HI - n.p) * this.rh && y < (CFG.HI - n.p + 1) * this.rh);
   }
 
   /* ----- drawing (only what is visible) ----- */
   _drawRoll(head, cursor) {
-    const { g, sw } = this, { LO, HI, RH } = CFG, W = this.vw, H = this.vh, sx = Math.round(this.rollWrap.scrollLeft), sy = Math.round(this.rollWrap.scrollTop);
+    const { g, sw } = this, { LO, HI } = CFG, RH = this.rh, W = this.vw, H = this.vh, sx = Math.round(this.rollWrap.scrollLeft), sy = Math.round(this.rollWrap.scrollTop);
     const hue = hueOf(this.ctl.getChannel()?.id ?? 1), pTop = Math.min(HI, HI - Math.floor(sy / RH)), pBot = Math.max(LO, HI - Math.floor((sy + H) / RH));
     g.save(); g.translate(-sx, -sy);
     for (let p = pBot; p <= pTop; p++) {
@@ -171,7 +172,7 @@ class PianoRoll {
   // runs from the middle of the black row above it to the middle of the black row below it (or the row edge when
   // there is no black neighbour, as at E-F and B-C), so the lines between white keys sit in the centre of the black keys.
   _drawKeys() {
-    const k = this.kg, { LO, HI, RH, KEYW: W } = CFG, BW = W * 0.6, isBlack = p => [1, 3, 6, 8, 10].includes(p % 12);
+    const k = this.kg, { LO, HI, KEYW: W } = CFG, RH = this.rh, BW = W * 0.6, isBlack = p => [1, 3, 6, 8, 10].includes(p % 12);
     const row = p => (HI - p) * RH, lit = p => p === this.hover || p === this.lit, sy = Math.round(this.rollWrap.scrollTop), H = this.vh;
     const pTop = Math.min(HI, HI - Math.floor(sy / RH) + 1), pBot = Math.max(LO, HI - Math.floor((sy + H) / RH) - 1);   // one extra key each side: white keys reach into neighbouring rows
     k.font = '10px system-ui';
@@ -260,7 +261,8 @@ class PianoRoll {
     cv.oncontextmenu = e => e.preventDefault();
     this.rollWrap.addEventListener('wheel', e => {          // Ctrl + wheel (also a trackpad pinch) zooms
       if (!e.ctrlKey) return;
-      e.preventDefault(); this.zoomAt(this.sw * Math.exp(-e.deltaY * 0.01), e.clientX);
+      e.preventDefault(); const f = Math.exp(-(e.deltaY || e.deltaX) * 0.01);   // Ctrl = both axes, +Shift = horizontal only, +Alt = vertical only
+      this.zoomAt(e.altKey ? null : this.sw * f, e.shiftKey ? null : this.rh * f, e.clientX, e.clientY);
     }, { passive: false });
     this._bindTouch(cv);
     cv.onpointerleave = () => { this.hover = null; this.dirty = true; };
@@ -366,7 +368,7 @@ class PianoRoll {
       if (fingers.size === 2) {                              // second finger: switch to pinch zoom
         cancel(); this.drag = null;
         const [a, b] = [...fingers.values()];
-        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, sw0: this.sw };
+        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, sw0: this.sw, rh0: this.rh };
         return;
       }
       if (fingers.size > 2) return;
@@ -389,7 +391,8 @@ class PianoRoll {
       if (this.pinch) {
         if (fingers.size < 2) return;
         const [a, b] = [...fingers.values()];
-        this.zoomAt(this.pinch.sw0 * Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d0, (a.x + b.x) / 2);
+        const f = Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d0;
+        this.zoomAt(this.pinch.sw0 * f, this.pinch.rh0 * f, (a.x + b.x) / 2, (a.y + b.y) / 2);
         return;
       }
       if (!g || g.id !== e.pointerId) return;
@@ -465,8 +468,8 @@ class PianoRoll {
     const [l, r] = [Math.min(d.x0, x), Math.max(d.x0, x)], [t, b] = [Math.min(d.y0, y), Math.max(d.y0, y)], { sw } = this;
     this.sel = new Set(d.base);
     for (const n of this.notes) {
-      const ny = (CFG.HI - n.p) * CFG.RH;
-      if (n.t * sw < r && (n.t + n.d) * sw > l && ny < b && ny + CFG.RH > t) this.sel.add(n);
+      const ny = (CFG.HI - n.p) * this.rh;
+      if (n.t * sw < r && (n.t + n.d) * sw > l && ny < b && ny + this.rh > t) this.sel.add(n);
     }
   }
 

@@ -11,22 +11,79 @@ class Playlist {
   constructor(canvas, project, tools, onSeek) {
     this.cv = canvas; this.g = canvas.getContext('2d'); this.project = project; this.tools = tools; this.onSeek = onSeek;
     this.dirty = true; this.drag = null;
-    canvas.width = project.playlistBars * Playlist.BW;
-    canvas.height = Playlist.RULER + CFG.ROWS * Playlist.RH;
+    this.bw = Playlist.BW; this.rh = Playlist.RH;   // px per bar / per row (zoom)
+    this.wrap = canvas.parentElement; this.fingers = new Map(); this.pinch = null; this.scroll = null;
+    this._fit();
     canvas.oncontextmenu = e => e.preventDefault();
-    canvas.onpointerdown = e => this._down(e);
-    canvas.onpointermove = e => this._move(e);
-    canvas.onpointerup = e => { this.drag = null; this._tap(e); };
-    canvas.onpointercancel = () => { this.tapDown = null; };   // the browser took the gesture to scroll
+    canvas.onpointerdown = e => this._touchDown(e);
+    canvas.onpointermove = e => this._touchMove(e);
+    canvas.onpointerup = e => this._touchUp(e);
+    canvas.onpointercancel = e => { this.fingers.delete(e.pointerId); this.pinch = this.scroll = this.tapDown = null; };
+    this.wrap.addEventListener('wheel', e => {      // Ctrl + wheel (or trackpad pinch): both axes, +Shift horizontal only, +Alt vertical only
+      if (!e.ctrlKey) return;
+      e.preventDefault(); const f = Math.exp(-(e.deltaY || e.deltaX) * 0.01);
+      this.zoomAt(e.altKey ? null : this.bw * f, e.shiftKey ? null : this.rh * f, e.clientX, e.clientY);
+    }, { passive: false });
+  }
+
+  _fit() {
+    const W = this.project.playlistBars * this.bw, H = Playlist.RULER + CFG.ROWS * this.rh;
+    if (this.cv.width === W && this.cv.height === H) return;
+    this.cv.width = W; this.cv.height = H; this.dirty = true;   // resizing clears the canvas
+  }
+
+  // Zoom both axes (null = keep), keeping the point under (clientX, clientY) fixed on screen.
+  zoomAt(bw, rh, clientX, clientY) {
+    bw = bw == null ? this.bw : clamp(bw, 6, 96); rh = rh == null ? this.rh : clamp(rh, 16, Playlist.RH * 2.5);
+    if (bw === this.bw && rh === this.rh) return;
+    const w = this.wrap, r = w.getBoundingClientRect(), ox = clientX - r.left, oy = clientY - r.top;
+    const ax = (w.scrollLeft + ox) / this.bw, ay = (w.scrollTop + oy) / this.rh;
+    this.bw = bw; this.rh = rh; this._fit();
+    w.scrollLeft = ax * bw - ox; w.scrollTop = ay * rh - oy;
+  }
+
+  // Touch: two fingers pinch-zoom, one finger on empty space scrolls (free / hand tool); everything else goes to the mouse handlers.
+  _touchDown(e) {
+    if (e.pointerType === 'touch') {
+      this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.fingers.size === 2) {
+        this.drag = this.tapDown = this.scroll = null;
+        const [a, b] = [...this.fingers.values()];
+        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, bw0: this.bw, rh0: this.rh };
+        return;
+      }
+      if (this.fingers.size > 2) return;
+    }
+    this._down(e);
+    if (e.pointerType === 'touch' && !this.drag && (this.tools.free || this.tools.pan))
+      this.scroll = { x: e.clientX, y: e.clientY, l: this.wrap.scrollLeft, t: this.wrap.scrollTop };
+  }
+  _touchMove(e) {
+    if (e.pointerType === 'touch' && this.fingers.has(e.pointerId)) {
+      this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pinch) {
+        if (this.fingers.size < 2) return;
+        const [a, b] = [...this.fingers.values()], f = Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d0;
+        this.zoomAt(this.pinch.bw0 * f, this.pinch.rh0 * f, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        return;
+      }
+      if (this.scroll) { this.wrap.scrollLeft = this.scroll.l - (e.clientX - this.scroll.x); this.wrap.scrollTop = this.scroll.t - (e.clientY - this.scroll.y); return; }
+    }
+    this._move(e);
+  }
+  _touchUp(e) {
+    this.fingers.delete(e.pointerId);
+    if (this.pinch) { if (!this.fingers.size) this.pinch = null; return; }
+    this.scroll = null; this.drag = null; this._tap(e);
   }
 
   // head = playhead in bars (song mode) or null.
   render(head, cursor = null) {
-    const { BW, RH, RULER } = Playlist, hp = head == null ? null : Math.round(head * BW), cp = cursor == null ? null : Math.round(cursor * BW);
+    const { RULER } = Playlist, BW = this.bw, RH = this.rh, hp = head == null ? null : Math.round(head * BW), cp = cursor == null ? null : Math.round(cursor * BW);
     if (!this.dirty && hp === this._lastHp && cp === this._lastCp) return;
     this._lastHp = hp; this._lastCp = cp; this.dirty = false;
     const { g, project } = this, bars = project.playlistBars;
-    if (this.cv.width !== bars * BW) this.cv.width = bars * BW;    // the timeline grows with the song (resizing clears the canvas)
+    this._fit();                                   // the timeline grows with the song
     const W = this.cv.width, H = this.cv.height;
     g.clearRect(0, 0, W, H);
     for (let r = 0; r < CFG.ROWS; r++) { g.fillStyle = r % 2 ? '#2a2f35' : '#31373d'; g.fillRect(0, RULER + r * RH, W, RH); }
@@ -49,8 +106,8 @@ class Playlist {
   }
 
   _cell(e) {
-    const r = this.cv.getBoundingClientRect(), { BW, RH, RULER } = Playlist;
-    return { bar: Math.floor((e.clientX - r.left) / BW), row: Math.floor((e.clientY - r.top - RULER) / RH) };
+    const r = this.cv.getBoundingClientRect(), { RULER } = Playlist;
+    return { bar: Math.floor((e.clientX - r.left) / this.bw), row: Math.floor((e.clientY - r.top - RULER) / this.rh) };
   }
   _clipAt(bar, row) { return this.project.playlist.find(c => c.row === row && bar >= c.bar && bar < c.bar + this.project.patternBars(c.pattern)); }
 
@@ -74,7 +131,7 @@ class Playlist {
 
   // Press / drag on the bar ruler: jump the play position to the nearest beat.
   _seek(e) {
-    const r = this.cv.getBoundingClientRect(), beat = Math.round((e.clientX - r.left) / Playlist.BW * 4);
+    const r = this.cv.getBoundingClientRect(), beat = Math.round((e.clientX - r.left) / this.bw * 4);
     this.onSeek(clamp(beat, 0, this.project.playlistBars * 4 - 1) * 4);
   }
 
