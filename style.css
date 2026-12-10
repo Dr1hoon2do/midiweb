@@ -1,7 +1,7 @@
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:#2b3036;color:#c9d1d8;font:13px system-ui,sans-serif;user-select:none;
-  height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden;touch-action:manipulation}   /* fixed: the page itself can never scroll the tab bar out of view */
 button,select,input{font:inherit}
 button,select,input[type=number],input[type=text]{background:#454c54;color:#e8edf1;border:1px solid #1d2125;border-radius:3px;padding:4px 10px}
 button{cursor:pointer}button:hover{background:#565e68}

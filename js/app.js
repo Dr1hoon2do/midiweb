@@ -66,6 +66,10 @@ const playlist = new Playlist($('playlist'), project, tools, step => seekTo('son
 // canvases draw nothing while their window is hidden or being resized: redraw when their size changes
 const sizeWatcher = new ResizeObserver(() => { roll.dirty = playlist.dirty = true; });
 sizeWatcher.observe($('rollwrap')); sizeWatcher.observe($('plwrap'));
+// Phones: never let the page itself zoom or scroll (that pushes the bottom tab bar off screen).
+document.addEventListener('gesturestart', e => e.preventDefault());
+addEventListener('scroll', () => scrollTo(0, 0));
+for (const el of [$('work'), $('desk')]) el.addEventListener('scroll', () => { el.scrollTop = el.scrollLeft = 0; });
 new MidiInput(engine, project, $('midistat'));
 
 const edits = new UndoStack(project, h => {
