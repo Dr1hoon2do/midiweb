@@ -301,7 +301,7 @@ class PianoRoll {
         if (multi && this.sel.has(n)) this.sel.delete(n); else this.sel.add(n);
         this.dirty = true; return;
       }
-      if (n) this._startMove(n, x, group => group.length === 1 && this._onEdge(n, x));
+      if (n) this._startMove(n, x, () => this._onEdge(n, x));
       else if (multi || tool === 'select') {                  // box select
         this.drag = { mode: 'marquee', x0: x, y0: y, x, y, base: e.shiftKey ? new Set(this.sel) : new Set() };
         this.sel = new Set(this.drag.base);                  // a plain tap on empty space clears the selection
@@ -346,7 +346,10 @@ class PianoRoll {
     }
     if (d.mode === 'paint') this._stamp(x / sw, p);
     else if (d.mode === 'marquee') this._marquee(d, x, y);
-    else if (d.mode === 'size') d.n.d = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, this.steps - d.n.t);
+    else if (d.mode === 'size') {                            // every selected note grows / shrinks by the same amount, like FL Studio
+      const delta = clamp(Math.round((x / sw - d.n.t) / snap) * snap, snap, this.steps - d.n.t) - d.orig.get(d.n).d;
+      for (const [g, o] of d.orig) g.d = clamp(o.d + delta, snap, this.steps - g.t);
+    }
     else this._moveTo(d, x, p);
     this.dirty = true;
   }
@@ -461,7 +464,7 @@ class PianoRoll {
     if (!this.sel.has(n)) this.sel = new Set([n]);          // pressing an unselected note selects just it
     const group = this._selected();
     this.drag = { n, mode: isResize(group) ? 'size' : 'move', dx: x / this.sw - n.t,
-      orig: new Map(group.map(g => [g, { t: g.t, p: g.p }])), n0: { t: n.t, p: n.p },
+      orig: new Map(group.map(g => [g, { t: g.t, p: g.p, d: g.d }])), n0: { t: n.t, p: n.p },
       minT: Math.min(...group.map(g => g.t)), maxEnd: Math.max(...group.map(g => g.t + g.d)),
       minP: Math.min(...group.map(g => g.p)), maxP: Math.max(...group.map(g => g.p)) };
   }
