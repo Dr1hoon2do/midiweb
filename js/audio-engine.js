@@ -5,8 +5,8 @@ class AudioEngine {
   static MAX_VOICES = 48;                           // simultaneous synth/sample voices; phones glitch above this
   static SAMPLE_ROOT = 60;                          // MIDI pitch at which a sample plays at its original speed
 
-  constructor() {
-    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  constructor(ctx = new (window.AudioContext || window.webkitAudioContext)()) {   // an OfflineAudioContext renders to a file
+    this.ctx = ctx; this.maxVoices = AudioEngine.MAX_VOICES;
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.8;
     this.master.connect(this.ctx.destination);
@@ -41,7 +41,7 @@ class AudioEngine {
   // Starts a held synth note at time t. Returns release(endTime).
   // Over MAX_VOICES the new note is dropped (shortcut: no voice stealing of the oldest note).
   voice(pitch, vel, t, { wave, A, D, S, R }) {
-    if (this.live >= AudioEngine.MAX_VOICES) return () => {};
+    if (this.live >= this.maxVoices) return () => {};
     const { ctx } = this;
     const o = ctx.createOscillator(), e = ctx.createGain();
     this.live++; o.onended = () => this.live--;
@@ -63,7 +63,7 @@ class AudioEngine {
   // Pitch shifts by playback speed, so higher notes are also shorter (no time-stretching).
   _sample(ch, pitch, vel, t, dur) {
     const buf = this.buffers.get(ch.sampleId);
-    if (!buf || this.live >= AudioEngine.MAX_VOICES) return;   // not decoded (yet / missing) or too busy: stay silent
+    if (!buf || this.live >= this.maxVoices) return;   // not decoded (yet / missing) or too busy: stay silent
     const { ctx } = this, s = ctx.createBufferSource(), g = ctx.createGain();
     this.live++; s.onended = () => this.live--;
     s.buffer = buf;

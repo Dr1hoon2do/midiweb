@@ -11,6 +11,16 @@ class Scheduler {
     this._step = 0; this._nextT = 0; this._timer = 0; this._q = [];
   }
 
+  // Sound every note that starts in this step, at audio time t.
+  static playStep(engine, project, step, t) {
+    const sd = 60 / project.bpm / 4;
+    for (const { pattern, local } of project.activeAt(step))
+      for (const ch of project.channels) {
+        if (ch.mute) continue;
+        for (const n of pattern.notes[ch.id] ?? []) if (n.t >= local && n.t < local + 1) engine.play(ch, n, t + (n.t - local) * sd, n.d * sd);
+      }
+  }
+
   start() {
     this.engine.resume();
     this.playing = true;
@@ -47,14 +57,7 @@ class Scheduler {
     const { engine, project } = this;
     while (this._nextT < engine.now + 0.1) {
       const loop = project.loopSteps(), step = this._step % loop, t = this._nextT, sd = 60 / project.bpm / 4;
-      for (const { pattern, local } of project.activeAt(step))
-        for (const ch of project.channels) {
-          if (ch.mute) continue;
-          for (const n of pattern.notes[ch.id] ?? []) if (n.t >= local && n.t < local + 1) {
-            const w = t + (n.t - local) * sd;
-            engine.play(ch, n, w, n.d * sd);
-          }
-        }
+      Scheduler.playStep(engine, project, step, t);
       this._q.push({ t, step, sd });
       this._nextT += sd; this._step = (step + 1) % loop;
       if (this._step === 0 && !this.loop) { this._endAt = this._nextT; return; }   // wrapped past the end: schedule nothing more

@@ -150,6 +150,11 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }   // offline + installable
 $('bpm').oninput = e => { project.bpm = clamp(+e.target.value || 120, 30, 300); };
 $('export').onclick = () => MidiFile.download(project);
+$('exportwav').onclick = async e => {            // renders the current PAT / SONG once, then downloads it
+  const b = e.currentTarget, old = b.textContent; b.disabled = true; b.textContent = '렌더링 중…';
+  try { await WavFile.download(project, engine, $('pname').value || 'midiweb'); } catch (err) { alert('WAV 내보내기 실패: ' + err.message); }
+  b.disabled = false; b.textContent = old;
+};
 
 $('addch').onchange = e => {
   const v = e.target.value; e.target.value = '';
