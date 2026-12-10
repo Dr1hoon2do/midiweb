@@ -104,7 +104,7 @@ class PianoRoll {
   /* ----- drawing (only what is visible) ----- */
   _drawRoll(head, cursor) {
     const { g, sw } = this, { LO, HI } = CFG, RH = this.rh, W = this.vw, H = this.vh, sx = Math.round(this.rollWrap.scrollLeft), sy = Math.round(this.rollWrap.scrollTop);
-    const hue = hueOf(this.ctl.getChannel()?.id ?? 1), pTop = Math.min(HI, HI - Math.floor(sy / RH)), pBot = Math.max(LO, HI - Math.floor((sy + H) / RH));
+    const hue = chHue(this.ctl.getChannel()), pTop = Math.min(HI, HI - Math.floor(sy / RH)), pBot = Math.max(LO, HI - Math.floor((sy + H) / RH));
     g.save(); g.translate(-sx, -sy);
     for (let p = pBot; p <= pTop; p++) {
       g.fillStyle = [1, 3, 6, 8, 10].includes(p % 12) ? '#2a2f35' : '#343a41';
@@ -119,6 +119,14 @@ class PianoRoll {
       g.fillRect(s * sw, sy, 1, H);
     }
     if (this.hover != null) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(sx, (HI - this.hover) * RH, W, RH); }
+    for (const gh of this.ctl.getGhosts?.() ?? []) {                        // other channels of this pattern: see-through, in their own colour
+      g.fillStyle = `hsla(${gh.hue},62%,52%,.32)`;
+      for (const n of gh.notes) {
+        const x = n.t * sw, y = (HI - n.p) * RH;
+        if (x + n.d * sw < sx || x > sx + W || y + RH < sy || y > sy + H) continue;
+        g.fillRect(x, y + 1, n.d * sw - 1, RH - 2);
+      }
+    }
     for (const n of this.notes) {
       const x = n.t * sw, w = n.d * sw, y = (HI - n.p) * RH;
       if (x + w < sx || x > sx + W || y + RH < sy || y > sy + H) continue;   // off screen

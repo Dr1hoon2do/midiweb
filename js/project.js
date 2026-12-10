@@ -121,6 +121,7 @@ class Project {
     for (const c of Array.isArray(s.channels) ? s.channels : []) {
       if (!['synth', 'drum', 'sample'].includes(c?.type)) continue;
       const ch = { id: uid(c.id), type: c.type, name: String(c.name || c.type).slice(0, 40), vol: num(c.vol, 0, 1, 1), mute: !!c.mute };
+      if (Number.isFinite(c.hue)) ch.hue = ((Math.round(c.hue) % 360) + 360) % 360;
       if (c.type === 'synth') {
         const y = c.synth ?? {};
         ch.synth = { wave: Project.WAVES.includes(y.wave) ? y.wave : 'sawtooth', A: num(y.A, 0.001, 1, 0.01), D: num(y.D, 0.01, 1, 0.15), S: num(y.S, 0, 1, 0.6), R: num(y.R, 0.01, 2, 0.2) };

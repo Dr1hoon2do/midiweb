@@ -39,6 +39,7 @@ const roll = new PianoRoll(
   {
     getNotes: () => project.selChannel != null ? project.notes(project.selPattern, project.selChannel) : null,
     getChannel: () => project.channel(project.selChannel),
+    getGhosts: () => project.channels.filter(c => c.id !== project.selChannel).map(c => ({ hue: chHue(c), notes: project.pattern(project.selPattern).notes[c.id] ?? [] })),
     onChange: () => { rack.sync(); playlist.dirty = true; },   // note edits can change the pattern's length, and so its clips
     tool: () => tools.mode,
     onNoteDetail: (n, x, y) => noteDlg.open(n, x, y),

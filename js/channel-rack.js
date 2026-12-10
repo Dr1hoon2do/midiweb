@@ -47,10 +47,15 @@ class ChannelRack {
   _row(ch) {
     const { project, hooks } = this;
     const row = document.createElement('div');
-    row.style.setProperty('--c', hueOf(ch.id));
+    row.style.setProperty('--c', chHue(ch));
     row.className = 'chrow' + (ch.id === project.selChannel ? ' sel' : '');
     const head = document.createElement('div');
     head.className = 'chhead';
+
+    const color = document.createElement('input');       // channel colour: steps, piano roll notes and the ghost notes of other channels use it
+    color.type = 'color'; color.className = 'chcolor'; color.title = '채널 색상'; color.setAttribute('aria-label', `${ch.name} color`);
+    color.value = hueToHex(chHue(ch));
+    color.oninput = () => { ch.hue = hexToHue(color.value); row.style.setProperty('--c', ch.hue); hooks.onChange(); };
 
     const name = document.createElement('button');
     name.className = 'chname'; name.textContent = ch.name; name.title = ch.name;
@@ -71,7 +76,7 @@ class ChannelRack {
     del.textContent = '×'; del.title = '채널 삭제'; del.setAttribute('aria-label', `${ch.name} 삭제`);
     del.onclick = () => hooks.onRemove(ch.id);
 
-    head.append(name, mute, vol);
+    head.append(color, name, mute, vol);
     if (ch.type === 'sample') {
       const gate = document.createElement('label');
       gate.title = '노트 길이에 맞춰 자르기'; gate.className = 'gate';

@@ -70,6 +70,7 @@ body.sidefold #sidetab{right:0}
 .chhead{position:sticky;left:0;z-index:1;display:flex;align-items:center;gap:4px;width:250px;padding-right:6px;background:#2b3036}
 .chrow.sel .chhead{background:#3a4047}
 .chname{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+input.chcolor{flex:none;width:22px;height:22px;padding:0;border:1px solid #14181b;border-radius:3px;background:none;cursor:pointer}
 .chname{border-left:4px solid hsl(var(--c),65%,48%)}
 .chrow.sel .chname{border-color:#ff9a2e;border-left-color:hsl(var(--c),65%,48%)}
 .chhead input[type=range]{width:56px}
