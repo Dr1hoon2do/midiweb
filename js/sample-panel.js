@@ -1,5 +1,5 @@
 'use strict';
-// Settings of the selected sample channel: which part of the file plays, and an optional loop.
+// Settings of the selected sample or drum channel (both are audio clips): which part plays, an optional loop and an ADSR envelope.
 // A very short loop turns the sample into a pitched tone (the loop length sets the pitch), like FL Studio's sampler.
 class SamplePanel {
   static PEAKS = 640;                               // columns in the waveform picture
@@ -8,7 +8,10 @@ class SamplePanel {
   constructor(project, engine) {
     this.project = project; this.engine = engine; this.cv = $('sampgraph'); this.drag = null;
     this.knobs = { start: $('sstart'), end: $('send'), loopStart: $('slstart'), loopLen: $('sllen') };
+    this.envKnobs = { A: $('sea'), D: $('sed'), S: $('ses'), R: $('ser') };
     for (const k in this.knobs) this.knobs[k].oninput = e => this._set(k, +e.target.value);
+    for (const k in this.envKnobs) this.envKnobs[k].oninput = e => { const s = this._sample(); if (s) { s.env[k] = +e.target.value; this.draw(); } };
+    $('senv').onclick = () => { const s = this._sample(); if (s) { s.env.on = !s.env.on; this.load(); } };
     $('sloop').onclick = () => { const s = this._sample(); if (s) { s.loop = !s.loop; this.load(); } };
     this.cv.onpointerdown = e => {
       const s = this._sample(); if (!s) return;
@@ -22,8 +25,8 @@ class SamplePanel {
     this.cv.onpointerup = this.cv.onpointercancel = () => { this.drag = null; };
   }
 
-  _channel() { const ch = this.project.channel(this.project.selChannel); return ch?.type === 'sample' ? ch : null; }
-  _sample() { const ch = this._channel(); return ch ? (ch.sample ??= { ...CFG.SAMPLE }) : null; }
+  _channel() { const ch = this.project.channel(this.project.selChannel); return ch && ch.type !== 'synth' ? ch : null; }
+  _sample() { const ch = this._channel(); return ch ? (ch.sample ??= newSample()) : null; }
   _frac(e) { const r = this.cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1); }
 
   _set(key, v) {
@@ -43,6 +46,8 @@ class SamplePanel {
     for (const k in this.knobs) this.knobs[k].value = s[k];
     $('sloop').classList.toggle('on', s.loop); $('sloop').setAttribute('aria-pressed', s.loop);
     for (const k of ['slstart', 'sllen']) $(k).disabled = !s.loop;
+    for (const k in this.envKnobs) { this.envKnobs[k].value = s.env[k]; this.envKnobs[k].disabled = !s.env.on; }
+    $('senv').classList.toggle('on', s.env.on); $('senv').setAttribute('aria-pressed', s.env.on);
     this.draw();
   }
 
@@ -60,8 +65,9 @@ class SamplePanel {
   draw() {
     const ch = this._channel(), s = this._sample(), cv = this.cv, g = cv.getContext('2d'), W = cv.width, H = cv.height;
     g.fillStyle = '#1b1f23'; g.fillRect(0, 0, W, H); g.fillStyle = '#14181b'; g.fillRect(0, H / 2, W, 1);
+    SynthPanel.drawEnv($('sampenv'), s?.env, !!s?.env.on);
     if (!ch) return;
-    const buf = this.engine.buffers.get(ch.sampleId);
+    const buf = this.engine.bufferOf(ch);
     if (!buf) { g.fillStyle = '#9aa4af'; g.font = '24px system-ui'; g.fillText('샘플 불러오는 중…', 16, H / 2 + 8); return; }
     const p = this._peaks(buf), n = SamplePanel.PEAKS, sx = s.start * W, ex = s.end * W;
     g.fillStyle = '#7c8794';

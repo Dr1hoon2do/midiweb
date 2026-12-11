@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>MIDI Web Sequencer</title>
-<link rel="stylesheet" href="style.css?v=20261211c">
+<link rel="stylesheet" href="style.css?v=20261211d">
 </head>
 <body>
 <header>
@@ -75,7 +75,15 @@
         <div class="kn"><ui-knob id="slstart" min="0" max="1" step="0.001" value="0" pct size="44" aria-label="반복 시작"></ui-knob>반복 시작</div>
         <div class="kn"><ui-knob id="sllen" min="0.0002" max="1" value="0.01" log scale="1000" unit="ms" size="44" aria-label="반복 길이"></ui-knob>반복 길이</div>
       </div>
-      <p class="help">그래프의 주황 점을 끌어 쓸 구간을 정합니다. 반복을 켜고 길이를 아주 짧게 줄이면 샘플이 음높이가 있는 소리가 됩니다. 반복 중인 노트는 길이가 끝나는 곳에서 멈춥니다.</p>
+      <div class="knobs">
+        <div class="kn"><button id="senv" class="toggle" aria-pressed="false">엔벨로프</button></div>
+        <div class="kn"><ui-knob id="sea" min="0.001" max="2" step="0.001" value="0.005" unit="s" size="44" aria-label="Attack"></ui-knob>Attack</div>
+        <div class="kn"><ui-knob id="sed" min="0.01" max="2" step="0.01" value="0.2" unit="s" size="44" aria-label="Decay"></ui-knob>Decay</div>
+        <div class="kn"><ui-knob id="ses" min="0" max="1" step="0.01" value="0.7" pct size="44" aria-label="Sustain"></ui-knob>Sustain</div>
+        <div class="kn"><ui-knob id="ser" min="0.01" max="3" step="0.01" value="0.2" unit="s" size="44" aria-label="Release"></ui-knob>Release</div>
+      </div>
+      <canvas id="sampenv" width="320" height="112" aria-label="엔벨로프 (ADSR) 그래프"></canvas>
+      <p class="help">그래프의 주황 점을 끌어 쓸 구간을 정합니다. 반복을 켜고 길이를 아주 짧게 줄이면 샘플이 음높이가 있는 소리가 됩니다. 반복 중인 노트는 길이가 끝나는 곳에서 멈춥니다. 엔벨로프를 켜면 노트가 끝난 뒤 Release만큼 소리가 줄어듭니다. 드럼도 이 패널로 편집합니다.</p>
     </div>
     <div class="synth" id="synth">
       <label>Wave <select id="wave"><option>sawtooth</option><option>square</option><option>triangle</option><option>sine</option></select></label>
@@ -150,24 +158,24 @@
 <nav id="tabs" aria-label="화면 전환"></nav>
 
 <!-- plain scripts, loaded in dependency order (works from file:// too) -->
-<script src="js/config.js?v=20261211c"></script>
-<script src="js/knob.js?v=20261211c"></script>
-<script src="js/audio-engine.js?v=20261211c"></script>
-<script src="js/scheduler.js?v=20261211c"></script>
-<script src="js/project.js?v=20261211c"></script>
-<script src="js/synth-panel.js?v=20261211c"></script>
-<script src="js/sample-panel.js?v=20261211c"></script>
-<script src="js/channel-rack.js?v=20261211c"></script>
-<script src="js/pattern-list.js?v=20261211c"></script>
-<script src="js/piano-roll.js?v=20261211c"></script>
-<script src="js/note-dialog.js?v=20261211c"></script>
-<script src="js/playlist.js?v=20261211c"></script>
-<script src="js/window-manager.js?v=20261211c"></script>
-<script src="js/midi-file.js?v=20261211c"></script>
-<script src="js/wav-file.js?v=20261211c"></script>
-<script src="js/midi-input.js?v=20261211c"></script>
-<script src="js/project-store.js?v=20261211c"></script>
-<script src="js/undo-stack.js?v=20261211c"></script>
-<script src="js/app.js?v=20261211c"></script>
+<script src="js/config.js?v=20261211d"></script>
+<script src="js/knob.js?v=20261211d"></script>
+<script src="js/audio-engine.js?v=20261211d"></script>
+<script src="js/scheduler.js?v=20261211d"></script>
+<script src="js/project.js?v=20261211d"></script>
+<script src="js/synth-panel.js?v=20261211d"></script>
+<script src="js/sample-panel.js?v=20261211d"></script>
+<script src="js/channel-rack.js?v=20261211d"></script>
+<script src="js/pattern-list.js?v=20261211d"></script>
+<script src="js/piano-roll.js?v=20261211d"></script>
+<script src="js/note-dialog.js?v=20261211d"></script>
+<script src="js/playlist.js?v=20261211d"></script>
+<script src="js/window-manager.js?v=20261211d"></script>
+<script src="js/midi-file.js?v=20261211d"></script>
+<script src="js/wav-file.js?v=20261211d"></script>
+<script src="js/midi-input.js?v=20261211d"></script>
+<script src="js/project-store.js?v=20261211d"></script>
+<script src="js/undo-stack.js?v=20261211d"></script>
+<script src="js/app.js?v=20261211d"></script>
 </body>
 </html>

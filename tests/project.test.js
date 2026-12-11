@@ -38,7 +38,8 @@ console.log('project tests OK');
 // sample start / end / loop settings survive a save and a load, and bad values are clamped
 { const p = new Project(), ch = p.addChannel('sample', { sampleId: 's1', name: 'x' }); Object.assign(ch.sample, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002 });
   const r = new Project(); r.load(JSON.parse(JSON.stringify(p.toJSON()))); const s = r.channels.find(c => c.type === 'sample').sample;
-  assert.deepEqual(s, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002 });
+  assert.deepEqual(s, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, env: { on: false, A: 0.005, D: 0.2, S: 0.7, R: 0.2 } });
+  assert.ok(r.channels.filter(c => c.type === 'drum').every(c => c.sample && c.sample.env), 'drums carry audio settings too');
   const j = JSON.parse(JSON.stringify(p.toJSON())); Object.assign(j.channels.find(c => c.type === 'sample').sample, { start: 5, end: -1, loopLen: 0 });
   const bad = new Project(); bad.load(j); const b = bad.channels.find(c => c.type === 'sample').sample; assert.ok(b.start < b.end && b.loopLen >= 0.0002 && b.start <= 0.999);
   console.log('sample settings OK'); }

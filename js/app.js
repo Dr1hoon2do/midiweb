@@ -51,6 +51,7 @@ const noteDlg = new NoteDialog(roll);
 
 const synthPanel = new SynthPanel(project, $('synth'));
 const samplePanel = new SamplePanel(project, engine);
+engine.initDrums().then(() => samplePanel.draw());   // drums are audio clips too: render them once
 const rack = new ChannelRack($('rack'), project, engine, {
   onSelect: () => { synthPanel.load(); samplePanel.load(); roll.dirty = true; },
   onChange: () => { roll.dirty = true; },

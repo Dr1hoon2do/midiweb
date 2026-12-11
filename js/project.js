@@ -29,8 +29,8 @@ class Project {
   addChannel(type, props = {}) {
     const ch = { id: this.nextId++, type, name: props.name || type, vol: 1, mute: false };
     if (type === 'synth') { ch.name = props.name || 'Synth'; ch.synth = { wave: 'sawtooth', A: 0.01, D: 0.15, S: 0.6, R: 0.2 }; }
-    else if (type === 'drum') { ch.kind = props.kind; ch.name = CFG.DRUMS[props.kind]; }
-    else { ch.sampleId = props.sampleId; ch.gate = false; ch.sample = { ...CFG.SAMPLE }; }
+    else if (type === 'drum') { ch.kind = props.kind; ch.name = CFG.DRUMS[props.kind]; ch.sample = newSample(); }
+    else { ch.sampleId = props.sampleId; ch.gate = false; ch.sample = newSample(); }
     this.channels.push(ch);
     return ch;
   }
@@ -126,10 +126,11 @@ class Project {
         const y = c.synth ?? {};
         ch.synth = { wave: Project.WAVES.includes(y.wave) ? y.wave : 'sawtooth', A: num(y.A, 0.001, 1, 0.01), D: num(y.D, 0.01, 1, 0.15), S: num(y.S, 0, 1, 0.6), R: num(y.R, 0.01, 2, 0.2) };
       } else if (c.type === 'drum') ch.kind = Math.round(num(c.kind, 0, CFG.DRUMS.length - 1, 0));
-      else {
-        ch.sampleId = String(c.sampleId ?? ''); ch.gate = !!c.gate;
-        const y = c.sample ?? {}, st = num(y.start, 0, 0.999, 0);
-        ch.sample = { start: st, end: num(y.end, st + 0.001, 1, 1), loop: !!y.loop, loopStart: num(y.loopStart, 0, 1, 0), loopLen: num(y.loopLen, 0.0002, 4, CFG.SAMPLE.loopLen) };
+      else { ch.sampleId = String(c.sampleId ?? ''); ch.gate = !!c.gate; }
+      if (c.type !== 'synth') {                       // audio settings of sample and drum channels
+        const y = c.sample ?? {}, e = y.env ?? {}, d = newSample(), st = num(y.start, 0, 0.999, 0);
+        ch.sample = { start: st, end: num(y.end, st + 0.001, 1, 1), loop: !!y.loop, loopStart: num(y.loopStart, 0, 1, 0), loopLen: num(y.loopLen, 0.0002, 4, d.loopLen),
+          env: { on: !!e.on, A: num(e.A, 0.001, 2, d.env.A), D: num(e.D, 0.01, 2, d.env.D), S: num(e.S, 0, 1, d.env.S), R: num(e.R, 0.01, 3, d.env.R) } };
       }
       if (!chMap.has(c.id)) chMap.set(c.id, ch.id);   // duplicate ids in bad data: first one wins
       this.channels.push(ch);

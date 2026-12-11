@@ -28,8 +28,21 @@ class AudioEngine {
   play(ch, n, t, dur) {
     const vel = n.v / 127 * ch.vol;
     if (ch.type === 'synth') this.voice(n.p, vel, t, ch.synth)(t + dur);
-    else if (ch.type === 'drum') this.drum(ch.kind, t, vel);       // drums ignore pitch
-    else this._sample(ch, n.p, vel, t, dur);
+    else if (ch.type === 'drum' && !this.bufferOf(ch)) this.drum(ch.kind, t, vel);   // before the drum audio is rendered
+    else this._sample(ch, ch.type === 'drum' && !ch.sample?.loop ? AudioEngine.SAMPLE_ROOT : n.p, vel, t, dur);   // drums only follow the pitch in loop (tone) mode
+  }
+
+  // The audio a sample / drum channel plays (decoded file, or the rendered drum hit).
+  bufferOf(ch) { return this.buffers.get(ch.type === 'drum' ? 'drum:' + ch.kind : ch.sampleId); }
+
+  // Renders each synthesized drum hit once into an audio buffer, so drums are audio clips like samples (start / end / loop / envelope).
+  async initDrums() {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    await Promise.all(CFG.DRUMS.map(async (_, k) => {
+      const ctx = new Ctx(1, Math.ceil(0.5 * this.ctx.sampleRate), this.ctx.sampleRate), eng = new AudioEngine(ctx);
+      eng.master.gain.value = 1; eng.maxVoices = Infinity; eng.drum(k, 0, 1);
+      this.buffers.set('drum:' + k, await ctx.startRendering());
+    }));
   }
 
   // Short audition (piano roll clicks, keyboard clicks).
@@ -62,7 +75,7 @@ class AudioEngine {
 
   // Pitch shifts by playback speed, so higher notes are also shorter (no time-stretching).
   _sample(ch, pitch, vel, t, dur) {
-    const buf = this.buffers.get(ch.sampleId);
+    const buf = this.bufferOf(ch);
     if (!buf || this.live >= this.maxVoices) return;   // not decoded (yet / missing) or too busy: stay silent
     const { ctx } = this, s = ctx.createBufferSource(), g = ctx.createGain();
     this.live++; s.onended = () => this.live--;
@@ -70,13 +83,17 @@ class AudioEngine {
     s.playbackRate.value = 2 ** ((pitch - AudioEngine.SAMPLE_ROOT) / 12);
     g.gain.value = vel;
     s.connect(g).connect(this.master);
-    const sm = { ...CFG.SAMPLE, ...ch.sample }, total = buf.duration, off = sm.start * total;
+    const sm = { ...newSample(), ...ch.sample }, env = { ...newSample().env, ...ch.sample?.env }, total = buf.duration, off = sm.start * total;
     if (sm.loop) {                                  // a tiny loop turns the sample into a pitched tone (its length sets the pitch)
       const ls = Math.min(sm.loopStart * total, total - 0.0002);
       s.loop = true; s.loopStart = ls; s.loopEnd = ls + Math.max(0.0002, Math.min(sm.loopLen, total - ls));
       s.start(t, off >= s.loopEnd ? ls : off);       // a start point past the loop would depend on the browser: begin at the loop instead
     } else s.start(t, off, Math.max(0.001, sm.end * total - off));
-    if (ch.gate || sm.loop) {                       // looping never ends by itself: cut at the note's end with a short fade
+    if (env.on) {                                   // ADSR: the release starts when the note ends
+      const end = Math.max(t + dur, t + env.A + env.D);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + env.A); g.gain.linearRampToValueAtTime(vel * env.S, t + env.A + env.D);
+      g.gain.setTargetAtTime(0, end, env.R / 3); s.stop(end + env.R + 0.1);
+    } else if (ch.gate || sm.loop) {                // looping never ends by itself: cut at the note's end with a short fade
       g.gain.setValueAtTime(vel, t + dur);
       g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
       s.stop(t + dur + 0.03);
