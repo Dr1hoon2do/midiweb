@@ -85,6 +85,10 @@ input.chcolor{flex:none;width:22px;height:22px;padding:0;border:1px solid #14181
 
 /* ----- synth ----- */
 .synth{display:flex;flex-direction:column;gap:8px}
+.graphs{display:flex;gap:8px;align-items:stretch}
+.graphs canvas{display:block;height:56px;min-width:0;border:1px solid #000;border-radius:3px}
+#wavegraph{width:80px;flex:none}
+#envgraph{flex:1;max-width:200px}
 .knobs{display:flex;flex-wrap:wrap;gap:6px 14px}
 .kn{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#9aa4af}
 .synth.off{opacity:.4}
