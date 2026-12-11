@@ -68,8 +68,9 @@ class ChannelRack {
     mute.textContent = 'M'; mute.title = '뮤트'; mute.className = 'mute' + (ch.mute ? ' on' : '');
     mute.onclick = () => { ch.mute = !ch.mute; mute.classList.toggle('on', ch.mute); };
 
-    const vol = document.createElement('input');
-    vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.01; vol.value = ch.vol; vol.title = '볼륨';
+    const vol = document.createElement('ui-knob');       // volume knob: drag up / down, double click = 100%
+    vol.min = 0; vol.max = 1; vol.step = 0.01; vol.defaultValue = 1; vol.setAttribute('pct', ''); vol.setAttribute('size', CFG.COARSE ? 34 : 26);
+    vol.value = ch.vol; vol.title = '볼륨'; vol.setAttribute('aria-label', `${ch.name} 볼륨`);
     vol.oninput = () => { ch.vol = +vol.value; };
 
     const del = document.createElement('button');

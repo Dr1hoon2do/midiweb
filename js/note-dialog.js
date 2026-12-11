@@ -11,7 +11,8 @@ class NoteDialog {
     const pitch = this.pitch = document.createElement('select');
     for (let p = CFG.HI; p >= CFG.LO; p--) pitch.append(new Option(`${noteName(p)}  (${p})`, p));
     this.t = num(1, 0.25); this.d = num(0.5, 0.25);
-    const v = this.v = Object.assign(document.createElement('input'), { type: 'range', min: 1, max: 127 });
+    const v = this.v = Object.assign(document.createElement('ui-knob'), { min: 1, max: 127, step: 1, defaultValue: 100 });
+    v.setAttribute('size', 36); v.setAttribute('aria-label', '세기');
     this.vout = document.createElement('output');
     const del = document.createElement('button');
     del.textContent = '노트 삭제'; del.className = 'danger';

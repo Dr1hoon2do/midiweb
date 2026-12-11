@@ -106,7 +106,7 @@ const keyboardFocused = el => /^(BUTTON|SELECT)$/.test(el.tagName) && el.matches
 // A mouse/touch click must not leave focus on the control, or Space and the other shortcuts would act on
 // that control instead of the app. (e.detail is 0 for keyboard-triggered clicks, so Tab users are unaffected.)
 document.addEventListener('click', e => {
-  const c = e.target.closest('button, input[type=range], input[type=checkbox]');
+  const c = e.target.closest('button, ui-knob, input[type=range], input[type=checkbox]');
   if (c && e.detail > 0) c.blur();
 });
 document.addEventListener('change', e => { if (e.target.matches('select')) e.target.blur(); });   // after picking an option
