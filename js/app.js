@@ -50,8 +50,9 @@ const roll = new PianoRoll(
 const noteDlg = new NoteDialog(roll);
 
 const synthPanel = new SynthPanel(project, $('synth'));
+const samplePanel = new SamplePanel(project, engine);
 const rack = new ChannelRack($('rack'), project, engine, {
-  onSelect: () => { synthPanel.load(); roll.dirty = true; },
+  onSelect: () => { synthPanel.load(); samplePanel.load(); roll.dirty = true; },
   onChange: () => { roll.dirty = true; },
   isErase: () => tools.erase,
   isFree: () => tools.free,
@@ -84,7 +85,7 @@ $('undo').onclick = undo; $('redo').onclick = redo;
 
 // Everything that depends on the project's structure or selection.
 function refreshAll() {
-  $('curpat').textContent = project.pattern(project.selPattern).name; noteDlg.close(); rack.render(); patList.render(); synthPanel.load(); roll.dirty = playlist.dirty = true;
+  $('curpat').textContent = project.pattern(project.selPattern).name; noteDlg.close(); rack.render(); patList.render(); synthPanel.load(); samplePanel.load(); roll.dirty = playlist.dirty = true;
 }
 
 /* ----- transport ----- */
@@ -184,7 +185,7 @@ $('samplefile').onchange = async e => {
 function loadSamples() {
   for (const ch of project.channels) if (ch.type === 'sample' && !engine.buffers.has(ch.sampleId))
     store.getSample(ch.sampleId)
-      .then(rec => rec ? engine.loadSample(ch.sampleId, rec.data) : say(`샘플 파일을 찾을 수 없습니다: ${ch.name}`))
+      .then(rec => rec ? engine.loadSample(ch.sampleId, rec.data).then(() => samplePanel.draw()) : say(`샘플 파일을 찾을 수 없습니다: ${ch.name}`))
       .catch(err => say(`샘플 오류 (${ch.name}): ${err?.message || err}`));
 }
 

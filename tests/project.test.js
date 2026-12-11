@@ -35,3 +35,10 @@ const p2=p.addPattern(); p.selPattern=p2.id; assert.equal(p.removePattern(p2.id)
 console.log('project tests OK');
 // reading notes() must not change the saved form (undo compares snapshots)
 { const p = new Project(), before = JSON.stringify(p.toJSON()); p.notes(p.selPattern, p.selChannel); assert.equal(JSON.stringify(p.toJSON()), before); console.log('snapshot stable OK'); }
+// sample start / end / loop settings survive a save and a load, and bad values are clamped
+{ const p = new Project(), ch = p.addChannel('sample', { sampleId: 's1', name: 'x' }); Object.assign(ch.sample, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002 });
+  const r = new Project(); r.load(JSON.parse(JSON.stringify(p.toJSON()))); const s = r.channels.find(c => c.type === 'sample').sample;
+  assert.deepEqual(s, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002 });
+  const j = JSON.parse(JSON.stringify(p.toJSON())); Object.assign(j.channels.find(c => c.type === 'sample').sample, { start: 5, end: -1, loopLen: 0 });
+  const bad = new Project(); bad.load(j); const b = bad.channels.find(c => c.type === 'sample').sample; assert.ok(b.start < b.end && b.loopLen >= 0.0002 && b.start <= 0.999);
+  console.log('sample settings OK'); }

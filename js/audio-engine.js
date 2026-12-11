@@ -70,8 +70,13 @@ class AudioEngine {
     s.playbackRate.value = 2 ** ((pitch - AudioEngine.SAMPLE_ROOT) / 12);
     g.gain.value = vel;
     s.connect(g).connect(this.master);
-    s.start(t);
-    if (ch.gate) {                                  // cut at the note's end with a short fade
+    const sm = { ...CFG.SAMPLE, ...ch.sample }, total = buf.duration, off = sm.start * total;
+    if (sm.loop) {                                  // a tiny loop turns the sample into a pitched tone (its length sets the pitch)
+      const ls = Math.min(sm.loopStart * total, total - 0.0002);
+      s.loop = true; s.loopStart = ls; s.loopEnd = ls + Math.max(0.0002, Math.min(sm.loopLen, total - ls));
+      s.start(t, off >= s.loopEnd ? ls : off);       // a start point past the loop would depend on the browser: begin at the loop instead
+    } else s.start(t, off, Math.max(0.001, sm.end * total - off));
+    if (ch.gate || sm.loop) {                       // looping never ends by itself: cut at the note's end with a short fade
       g.gain.setValueAtTime(vel, t + dur);
       g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
       s.stop(t + dur + 0.03);

@@ -30,7 +30,7 @@ class Project {
     const ch = { id: this.nextId++, type, name: props.name || type, vol: 1, mute: false };
     if (type === 'synth') { ch.name = props.name || 'Synth'; ch.synth = { wave: 'sawtooth', A: 0.01, D: 0.15, S: 0.6, R: 0.2 }; }
     else if (type === 'drum') { ch.kind = props.kind; ch.name = CFG.DRUMS[props.kind]; }
-    else { ch.sampleId = props.sampleId; ch.gate = false; }
+    else { ch.sampleId = props.sampleId; ch.gate = false; ch.sample = { ...CFG.SAMPLE }; }
     this.channels.push(ch);
     return ch;
   }
@@ -126,7 +126,11 @@ class Project {
         const y = c.synth ?? {};
         ch.synth = { wave: Project.WAVES.includes(y.wave) ? y.wave : 'sawtooth', A: num(y.A, 0.001, 1, 0.01), D: num(y.D, 0.01, 1, 0.15), S: num(y.S, 0, 1, 0.6), R: num(y.R, 0.01, 2, 0.2) };
       } else if (c.type === 'drum') ch.kind = Math.round(num(c.kind, 0, CFG.DRUMS.length - 1, 0));
-      else { ch.sampleId = String(c.sampleId ?? ''); ch.gate = !!c.gate; }
+      else {
+        ch.sampleId = String(c.sampleId ?? ''); ch.gate = !!c.gate;
+        const y = c.sample ?? {}, st = num(y.start, 0, 0.999, 0);
+        ch.sample = { start: st, end: num(y.end, st + 0.001, 1, 1), loop: !!y.loop, loopStart: num(y.loopStart, 0, 1, 0), loopLen: num(y.loopLen, 0.0002, 4, CFG.SAMPLE.loopLen) };
+      }
       if (!chMap.has(c.id)) chMap.set(c.id, ch.id);   // duplicate ids in bad data: first one wins
       this.channels.push(ch);
     }

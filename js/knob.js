@@ -12,7 +12,7 @@ class Knob extends HTMLElement {
     t.textContent = k.text(); t.style.left = x + 'px'; t.style.top = y + 'px'; t.hidden = false;
   }
 
-  static get observedAttributes() { return ['min', 'max', 'step', 'size']; }
+  static get observedAttributes() { return ['min', 'max', 'step', 'size', 'log']; }
   get min() { return +(this.getAttribute('min') ?? 0); } set min(v) { this.setAttribute('min', v); }
   get max() { return +(this.getAttribute('max') ?? 1); } set max(v) { this.setAttribute('max', v); }
   get step() { return +(this.getAttribute('step') ?? 0.01); } set step(v) { this.setAttribute('step', v); }
@@ -22,13 +22,21 @@ class Knob extends HTMLElement {
   get value() { return this._v ?? +(this.getAttribute('value') ?? this.min); }
   set value(v) { this._v = this._snap(+v); this._draw(); }
 
+  get log() { return this.hasAttribute('log'); }                // exponential scale (min > 0): fine control near the bottom
+  _toT(v) { const { min, max } = this; return max > min ? (this.log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min)) : 0; }
+  _fromT(t) { const { min, max } = this; t = Math.min(1, Math.max(0, t)); return this.log ? min * (max / min) ** t : min + t * (max - min); }
+
   _snap(v) {
-    const { min, max, step } = this, s = Math.round((v - min) / step) * step + min;
+    const { min, max, step } = this;
+    if (this.log) return Math.min(max, Math.max(min, v));
+    const s = Math.round((v - min) / step) * step + min;
     return Math.min(max, Math.max(min, +s.toFixed(6)));
   }
   text() {
-    const v = this.value, dec = (String(this.step).split('.')[1] ?? '').length;
-    return this.hasAttribute('pct') ? Math.round((v - this.min) / (this.max - this.min) * 100) + '%' : v.toFixed(dec) + (this.getAttribute('unit') ?? '');
+    const v = this.value * +(this.getAttribute('scale') ?? 1), unit = this.getAttribute('unit') ?? '';
+    if (this.hasAttribute('pct')) return Math.round(this._toT(this.value) * 100) + '%';
+    if (this.log) return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + unit;   // scale: shown in ms while stored in seconds
+    return v.toFixed((String(this.step).split('.')[1] ?? '').length) + unit;
   }
 
   connectedCallback() {
@@ -44,7 +52,7 @@ class Knob extends HTMLElement {
     this.addEventListener('dblclick', () => this._set(this.defaultValue, true));
     this.addEventListener('keydown', e => {
       const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-      if (d && !this.disabled) { e.preventDefault(); this._set(this.value + d * this.step * (e.shiftKey ? 10 : 1), true); }
+      if (d && !this.disabled) { e.preventDefault(); this._set(this.log ? this._fromT(this._toT(this.value) + d * 0.02 * (e.shiftKey ? 5 : 1)) : this.value + d * this.step * (e.shiftKey ? 10 : 1), true); }
     });
     this._draw();
   }
@@ -63,7 +71,7 @@ class Knob extends HTMLElement {
   }
   _move(e) {
     const d = this.drag; if (!d || d.id !== e.pointerId) return;
-    this._set(d.v + (d.y - e.clientY) / Knob.PX_PER_RANGE * (this.max - this.min) / (e.shiftKey ? 4 : 1), false);
+    this._set(this._fromT(this._toT(d.v) + (d.y - e.clientY) / Knob.PX_PER_RANGE / (e.shiftKey ? 4 : 1)), false);
     Knob._showTip(this, e.clientX, e.clientY - 34);
   }
   _up(e) {
@@ -74,7 +82,7 @@ class Knob extends HTMLElement {
 
   _draw() {
     if (!this._built) return;
-    const { min, max } = this, t = max > min ? (this.value - min) / (max - min) : 0, S = Knob.SWEEP;
+    const { min, max } = this, t = this._toT(this.value), S = Knob.SWEEP;
     const pt = (a, r) => [20 + r * Math.sin(a * Math.PI / 180), 20 - r * Math.cos(a * Math.PI / 180)];
     const arc = (a0, a1) => { const [x0, y0] = pt(a0, 17), [x1, y1] = pt(a1, 17); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A17 17 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
     const a = -S + t * 2 * S, [px, py] = pt(a, 11), svg = this.firstChild;

@@ -2,7 +2,7 @@
 // Shared constants. Change the pattern size or pitch range here only.
 // Touch screens get bigger targets: taller piano rows, a wider note-resize edge, taller playlist rows.
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const BUILD = '20261211b';                  // keep equal to the ?v= on the script tags in index.html; shown in the Project window
+const BUILD = '20261211c';                  // keep equal to the ?v= on the script tags in index.html; shown in the Project window
 const CFG = {
   COARSE,
   EDGE: COARSE ? 9 : 5,             // px at a note's right end that grabs the resize handle
@@ -18,6 +18,8 @@ const CFG = {
 };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Colour per channel / pattern (stable, from its id) and FL-style note names (MIDI 60 = C5).
+// per sample channel: the part of the file that plays (fractions of its length) and an optional loop (loopLen in seconds)
+CFG.SAMPLE = { start: 0, end: 1, loop: false, loopStart: 0, loopLen: 0.01 };
 const hueOf = id => (id * 67) % 360;
 const chHue = ch => ch?.hue ?? hueOf(ch?.id ?? 1);   // a channel's colour: picked by the user, else derived from its id
 const hueToHex = h => {                              // hsl(h, 65%, 48%) as #rrggbb, for the colour picker
