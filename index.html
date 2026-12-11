@@ -11,7 +11,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>MIDI Web Sequencer</title>
-<link rel="stylesheet" href="style.css?v=20261211e">
+<link rel="stylesheet" href="style.css?v=20261211f">
 </head>
 <body>
 <header>
@@ -27,7 +27,7 @@
     <span class="tools" role="group" aria-label="실행 취소">
       <button id="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소">↶</button><button id="redo" title="다시 실행 (Ctrl+Shift+Z / Ctrl+Y)" aria-label="다시 실행">↷</button>
     </span>
-    <span class="tools" role="group" aria-label="편집 도구">
+    <span class="tools edit-tools" role="group" aria-label="편집 도구">
       <button data-tool="free" title="자유 모드: 탭 = 추가 · 더블탭 = 삭제 · 노트 드래그 = 이동 · 빈 곳 꾹 누르고 드래그 = 영역 선택 · 오른쪽 끝 당기기 = 길이 · 두 손가락 = 줌" aria-label="자유 모드"><img class="ico" src="icons/ui/free.png" alt=""></button>
       <button data-tool="draw" title="연필: 누르면 노트 추가, 누른 채 움직이면 노트가 따라옵니다" aria-label="연필 도구"><img class="ico" src="icons/ui/draw.png" alt=""></button>
       <button data-tool="paint" title="붓: 누른 채 드래그하면 노트를 끝에서 끝으로 이어서 찍습니다" aria-label="붓 도구"><img class="ico" src="icons/ui/brush.png" alt=""></button>
@@ -99,6 +99,13 @@
   </section>
 
   <section class="win" id="win-playlist" data-title="Playlist" data-label="플레이리스트" data-short="곡 배치" data-icon="🗂">
+    <div class="rolltools">
+      <button id="pl-act-selectAll" title="전체 선택 (Ctrl+A)">전체</button>
+      <button id="pl-act-copy" title="복사 (Ctrl+C)">복사</button>
+      <button id="pl-act-cut" title="잘라내기 (Ctrl+X)">잘라내기</button>
+      <button id="pl-act-paste" title="붙여넣기 (Ctrl+V) · 마우스가 마지막으로 있던 위치에 붙습니다">붙여넣기</button>
+      <button id="pl-act-deleteSelected" title="삭제 (Delete)">삭제</button>
+    </div>
     <p class="help">빈 칸 클릭 = 선택한 패턴 배치 · 드래그 = 이동 · 우클릭/지우개 = 삭제 · 붓 = 이어 찍기 · 상단 Song 버튼으로 재생</p>
     <div id="plwrap"><canvas id="playlist"></canvas></div>
   </section>
@@ -147,7 +154,16 @@
 <button id="sidetab" title="재생 옵션 패널 열기/닫기" aria-label="재생 옵션 패널" aria-expanded="true"><img class="ico" src="icons/ui/panel-close.png" alt=""></button>
 </div>
 
-<div id="actbar" role="toolbar" aria-label="편집 동작">
+<div id="actbar" role="toolbar" aria-label="편집 도구와 동작">
+  <div id="toolfly" role="group" aria-label="도구 선택">
+    <button data-tool="free" title="자유 모드" aria-label="자유 모드"><img class="ico" src="icons/ui/free.png" alt=""></button>
+    <button data-tool="draw" title="연필" aria-label="연필 도구"><img class="ico" src="icons/ui/draw.png" alt=""></button>
+    <button data-tool="paint" title="붓" aria-label="붓 도구"><img class="ico" src="icons/ui/brush.png" alt=""></button>
+    <button data-tool="erase" title="지우개" aria-label="지우개 도구"><img class="ico" src="icons/ui/erase.png" alt=""></button>
+    <button data-tool="select" title="선택" aria-label="선택 도구"><img class="ico" src="icons/ui/select.png" alt=""></button>
+    <button data-tool="pan" title="손" aria-label="손 도구"><img class="ico" src="icons/ui/pan.png" alt=""></button>
+  </div>
+  <button id="bar-tool" title="도구 선택" aria-label="도구 선택" aria-haspopup="true" aria-expanded="false"><img id="bar-toolimg" class="ico" src="icons/ui/free.png" alt=""></button>
   <button id="bar-selectAll" title="전체 선택" aria-label="전체 선택"><img class="ico" src="icons/ui/selectAll.png" alt=""></button>
   <button id="bar-copy" title="복사" aria-label="복사"><img class="ico" src="icons/ui/copy.png" alt=""></button>
   <button id="bar-cut" title="잘라내기" aria-label="잘라내기"><img class="ico" src="icons/ui/cut.png" alt=""></button>
@@ -158,24 +174,24 @@
 <nav id="tabs" aria-label="화면 전환"></nav>
 
 <!-- plain scripts, loaded in dependency order (works from file:// too) -->
-<script src="js/config.js?v=20261211e"></script>
-<script src="js/knob.js?v=20261211e"></script>
-<script src="js/audio-engine.js?v=20261211e"></script>
-<script src="js/scheduler.js?v=20261211e"></script>
-<script src="js/project.js?v=20261211e"></script>
-<script src="js/synth-panel.js?v=20261211e"></script>
-<script src="js/sample-panel.js?v=20261211e"></script>
-<script src="js/channel-rack.js?v=20261211e"></script>
-<script src="js/pattern-list.js?v=20261211e"></script>
-<script src="js/piano-roll.js?v=20261211e"></script>
-<script src="js/note-dialog.js?v=20261211e"></script>
-<script src="js/playlist.js?v=20261211e"></script>
-<script src="js/window-manager.js?v=20261211e"></script>
-<script src="js/midi-file.js?v=20261211e"></script>
-<script src="js/wav-file.js?v=20261211e"></script>
-<script src="js/midi-input.js?v=20261211e"></script>
-<script src="js/project-store.js?v=20261211e"></script>
-<script src="js/undo-stack.js?v=20261211e"></script>
-<script src="js/app.js?v=20261211e"></script>
+<script src="js/config.js?v=20261211f"></script>
+<script src="js/knob.js?v=20261211f"></script>
+<script src="js/audio-engine.js?v=20261211f"></script>
+<script src="js/scheduler.js?v=20261211f"></script>
+<script src="js/project.js?v=20261211f"></script>
+<script src="js/synth-panel.js?v=20261211f"></script>
+<script src="js/sample-panel.js?v=20261211f"></script>
+<script src="js/channel-rack.js?v=20261211f"></script>
+<script src="js/pattern-list.js?v=20261211f"></script>
+<script src="js/piano-roll.js?v=20261211f"></script>
+<script src="js/note-dialog.js?v=20261211f"></script>
+<script src="js/playlist.js?v=20261211f"></script>
+<script src="js/window-manager.js?v=20261211f"></script>
+<script src="js/midi-file.js?v=20261211f"></script>
+<script src="js/wav-file.js?v=20261211f"></script>
+<script src="js/midi-input.js?v=20261211f"></script>
+<script src="js/project-store.js?v=20261211f"></script>
+<script src="js/undo-stack.js?v=20261211f"></script>
+<script src="js/app.js?v=20261211f"></script>
 </body>
 </html>

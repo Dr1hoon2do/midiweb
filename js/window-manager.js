@@ -128,6 +128,8 @@ class WindowManager {
     }
     document.querySelectorAll('.wintoggle').forEach(b => { const w = this.wins.get(b.dataset.win); b.classList.toggle('on', w.open && !w.min); b.setAttribute('aria-pressed', w.open && !w.min); });
     document.querySelectorAll('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.win === this.active));
+    document.body.dataset.tab = this.active;                // lets the phone CSS show the tool bar only on the piano roll and the playlist
+    document.getElementById('actbar')?.classList.remove('fly');
   }
 
   // Move (dir 'move') or resize (dir = n/s/e/w combination) with the pointer.

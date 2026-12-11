@@ -170,7 +170,13 @@ body.pan #rollwrap{touch-action:pan-x pan-y}   /* scroll tool: fingers scroll, n
   body.barfold #actbar{height:22px;background:none;border-top:0;justify-content:flex-end}
   body.barfold #actbar button:not(#barfold){display:none}
   body.barfold #actbar #barfold{border:0;background:#2b3036;border-radius:6px 0 0 0}
-  .rolltools{display:none}                      /* phones use the action bar instead */
+  .rolltools,.edit-tools{display:none}          /* phones use the bottom bar instead */
+  body:not([data-tab=roll]):not([data-tab=playlist]) #actbar{display:none}   /* tools and edit buttons only matter on these two tabs */
+  #actbar{position:relative}
+  #toolfly{display:none;position:absolute;left:0;bottom:100%;z-index:45;gap:2px;padding:4px;background:#2b3036;border:1px solid #000;border-radius:8px 8px 0 0;box-shadow:0 -4px 12px rgba(0,0,0,.5)}
+  #actbar.fly #toolfly{display:flex}
+  #toolfly button{flex:none;width:48px;height:44px;padding:0;border:1px solid #14181b;border-radius:6px;background:#3a4047;font-size:0}
+  #toolfly button.on{background:#8a5a1c;border-color:#ff9a2e}
   #side{position:absolute;right:0;top:0;bottom:0;z-index:40;box-shadow:-6px 0 16px rgba(0,0,0,.5)}
   #sidetab{width:30px;height:56px}
   #tabs{flex:none;display:flex;background:#3a4047;border-top:1px solid #000;padding-bottom:env(safe-area-inset-bottom)}

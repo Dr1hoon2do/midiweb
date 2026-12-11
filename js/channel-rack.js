@@ -34,11 +34,11 @@ class ChannelRack {
         if (e.buttons & 2 || (e.buttons & 1 && this.hooks.isErase())) this._remove(ch, i, b);
         else if (e.buttons & 1) this._add(ch, i, b);
       };
-      // Mouse: press and drag-over paint. Touch: only a tap counts, so scrolling the long row never adds notes.
+      // Mouse: press and drag-over paint (right button erases). Touch: only a tap counts, so scrolling the long row never adds notes.
       let touched = false;
       b.onpointerdown = e => { touched = e.pointerType === 'touch'; if (!touched) paint(e); };
       b.onpointerenter = e => { if (e.pointerType !== 'touch') paint(e); };
-      b.onclick = () => { if (touched) this.hooks.isErase() || (this.hooks.isFree() && b.classList.contains('on')) ? this._remove(ch, i, b) : this._add(ch, i, b); };   // free mode: tapping a lit step turns it off
+      b.onclick = () => { if (touched) b.classList.contains('on') ? this._remove(ch, i, b) : this._add(ch, i, b); };   // touch: a tap toggles the step, no tool needed
       b.onkeydown = e => { touched = false; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._add(ch, i, b); } };   // keyboard users
       return b;
     });

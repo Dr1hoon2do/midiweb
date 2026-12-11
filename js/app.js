@@ -121,9 +121,15 @@ addEventListener('keydown', e => {                   // piano roll shortcuts; pl
   const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
   if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && k === 'y') { e.preventDefault(); redo(); return; }
-  if (roll.handleKey(e)) e.preventDefault();
+  if (editor().handleKey(e)) e.preventDefault();
 });
-for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) $('act-' + act).onclick = $('bar-' + act).onclick = () => roll[act]();
+// Copy / paste / select-all / delete go to whichever of the two editors is in front (phone: the open tab, PC: the focused window).
+const editor = () => (wm.mobile ? wm.active : wm.focused) === 'playlist' ? playlist : roll;
+for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) {
+  $('act-' + act).onclick = () => roll[act]();
+  $('pl-act-' + act).onclick = () => playlist[act]();
+  $('bar-' + act).onclick = () => editor()[act]();
+}
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => engine.resume());   // browsers start audio muted until a gesture
 
 // A ruler was pressed: the piano roll's ruler means pattern time, the playlist's means song time, so switch to that mode.
@@ -141,7 +147,11 @@ function setTool(mode) {
   tools.mode = mode;
   document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === mode));
   document.body.classList.toggle('pan', mode === 'pan'); document.body.classList.toggle('free', mode === 'free');
+  $('bar-toolimg').src = `icons/ui/${mode === 'paint' ? 'brush' : mode}.png`; $('actbar').classList.remove('fly'); $('bar-tool').setAttribute('aria-expanded', false);
 }
+// Phone: the tool bar holds just the current tool; tapping it opens the row of all tools above it.
+$('bar-tool').onclick = () => { const on = $('actbar').classList.toggle('fly'); $('bar-tool').setAttribute('aria-expanded', on); };
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#actbar')) $('actbar').classList.remove('fly'); }, true);
 document.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => setTool(b.dataset.tool); });
 setTool(CFG.COARSE ? 'free' : 'draw');
 
