@@ -71,6 +71,11 @@ class Playlist {
         this.zoomAt(this.pinch.bw0 * f, this.pinch.rh0 * f, (a.x + b.x) / 2, (a.y + b.y) / 2);
         return;
       }
+      const d = this.tapDown;
+      if (d?.clip && !this.drag && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) {   // dragging a clip moves it at once
+        this.drag = { clip: d.clip, dx: d.dx }; this.scroll = this.tapDown = this.lastTap = null; this.dirty = true;
+      }
+      if (this.drag) { this._move(e); return; }
       if (this.scroll) { this.wrap.scrollLeft = this.scroll.l - (e.clientX - this.scroll.x); this.wrap.scrollTop = this.scroll.t - (e.clientY - this.scroll.y); return; }
     }
     this._move(e);
@@ -113,6 +118,12 @@ class Playlist {
     const r = this.cv.getBoundingClientRect(), { RULER } = Playlist;
     return { bar: Math.floor((e.clientX - r.left) / this.bw), row: Math.floor((e.clientY - r.top - RULER) / this.rh) };
   }
+  // Place the selected pattern at this cell when it fits (so the next stamp lands right after the previous clip).
+  _stamp(bar, row) {
+    const { project } = this;
+    if (row < 0 || row >= CFG.ROWS || bar < 0 || bar > project.playlistBars - project.patternBars() || !project.canPlace(null, bar, row)) return;
+    project.playlist.push({ pattern: project.selPattern, row, bar }); this.dirty = true;
+  }
   _clipAt(bar, row) { return this.project.playlist.find(c => c.row === row && bar >= c.bar && bar < c.bar + this.project.patternBars(c.pattern)); }
 
   // Free mode on touch: only a tap (no scrolling) edits. Tap empty = place, tap a clip twice quickly = delete.
@@ -144,7 +155,11 @@ class Playlist {
       this.drag = { seek: true }; this.cv.setPointerCapture(e.pointerId); this._seek(e); return;
     }
     if (this.tools.pan) return;                      // scroll tool: let the page scroll
-    if (this.tools.free && e.pointerType === 'touch') { this.tapDown = { x: e.clientX, y: e.clientY }; return; }
+    if (this.tools.free && e.pointerType === 'touch') {      // like the piano roll's free mode: a tap edits, dragging a clip moves it, dragging empty space scrolls
+      const { bar, row } = this._cell(e), clip = row >= 0 && row < CFG.ROWS ? this._clipAt(bar, row) : null;
+      this.tapDown = { x: e.clientX, y: e.clientY, clip, dx: clip ? bar - clip.bar : 0 };
+      return;
+    }
     const { bar, row } = this._cell(e), { project } = this;
     if (row < 0 || row >= CFG.ROWS) return;
     let clip = this._clipAt(bar, row);
@@ -155,6 +170,10 @@ class Playlist {
       return;
     }
     if (e.button !== 0) return;
+    if (this.tools.mode === 'paint') {                // brush: drag stamps the pattern end to end (same as the piano roll's brush)
+      this.drag = { paint: true }; this._stamp(bar, row); this.cv.setPointerCapture(e.pointerId);
+      return;
+    }
     if (!clip) {
       const b = clamp(bar, 0, project.playlistBars - project.patternBars());
       if (!project.canPlace(null, b, row)) return;
@@ -170,6 +189,7 @@ class Playlist {
     if (!this.drag) return;
     if (this.drag.seek) { this._seek(e); return; }
     const { bar, row } = this._cell(e);
+    if (this.drag.paint) { this._stamp(bar, row); return; }
     if (this.drag.erase) {
       const hit = this._clipAt(bar, row);
       if (hit) { this.project.playlist.splice(this.project.playlist.indexOf(hit), 1); this.dirty = true; }
