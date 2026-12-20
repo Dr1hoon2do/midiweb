@@ -55,6 +55,10 @@ class PianoRoll {
     wrap.scrollLeft = ax * sw - ox; wrap.scrollTop = ay * rh - oy;
   }
 
+  // Buttons: zoom around the middle of the view (fx / fy = factors, null keeps the axis); reset() goes back to the default size.
+  zoomBy(fx, fy) { const r = this.rollWrap.getBoundingClientRect(); this.zoomAt(fx && this.sw * fx, fy && this.rh * fy, r.left + r.width / 2, r.top + r.height / 2); }
+  resetZoom() { const r = this.rollWrap.getBoundingClientRect(); this.zoomAt(24, CFG.RH, r.left + r.width / 2, r.top + r.height / 2); }
+
   // Redraw when something changed or the playhead moved by a pixel. head = step position or null.
   render(head, cursor = null) {
     const hp = head == null ? null : Math.round(head * this.sw), cp = cursor == null ? null : Math.round(cursor * this.sw);
@@ -270,7 +274,7 @@ class PianoRoll {
     cv.oncontextmenu = e => e.preventDefault();
     this.rollWrap.addEventListener('wheel', e => {          // Ctrl + wheel (also a trackpad pinch) zooms
       if (!e.ctrlKey) return;
-      e.preventDefault(); const f = Math.exp(-(e.deltaY || e.deltaX) * 0.01);   // Ctrl = both axes, +Shift = horizontal only, +Alt = vertical only
+      e.preventDefault(); const f = wheelFactor(e);   // Ctrl = both axes, +Shift = horizontal only, +Alt = vertical only
       this.zoomAt(e.altKey ? null : this.sw * f, e.shiftKey ? null : this.rh * f, e.clientX, e.clientY);
     }, { passive: false });
     this._bindTouch(cv);
@@ -384,7 +388,7 @@ class PianoRoll {
       if (fingers.size === 2) {                              // second finger: switch to pinch zoom
         cancel(); this.drag = null;
         const [a, b] = [...fingers.values()];
-        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, sw0: this.sw, rh0: this.rh };
+        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, sw0: this.sw, rh0: this.rh, axis: pinchAxis(a, b) };
         return;
       }
       if (fingers.size > 2) return;
@@ -408,7 +412,8 @@ class PianoRoll {
         if (fingers.size < 2) return;
         const [a, b] = [...fingers.values()];
         const f = Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d0;
-        this.zoomAt(this.pinch.sw0 * f, this.pinch.rh0 * f, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        const ax = this.pinch.axis;
+        this.zoomAt(ax.includes('x') ? this.pinch.sw0 * f : null, ax.includes('y') ? this.pinch.rh0 * f : null, (a.x + b.x) / 2, (a.y + b.y) / 2);
         return;
       }
       if (!g || g.id !== e.pointerId) return;

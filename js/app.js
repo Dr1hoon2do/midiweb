@@ -132,6 +132,12 @@ for (const act of ['selectAll', 'copy', 'cut', 'paste', 'deleteSelected']) {
 }
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => engine.resume());   // browsers start audio muted until a gesture
 
+// Zoom buttons of the piano roll and the playlist toolbars (PC): data-zoom="target:factorX:factorY" or "target:reset".
+document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => {
+  const [who, x, y] = b.dataset.zoom.split(':'), t = who === 'roll' ? roll : playlist, f = v => v === 'null' ? null : +v;
+  x === 'reset' ? t.resetZoom() : t.zoomBy(f(x), f(y));
+});
+
 // A ruler was pressed: the piano roll's ruler means pattern time, the playlist's means song time, so switch to that mode.
 function seekTo(mode, step) {
   if (project.mode !== mode) setMode(mode);

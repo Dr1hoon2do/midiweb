@@ -103,6 +103,8 @@ button.toggle.on{background:#ff9a2e;border-color:#ffb347;color:#000}
 #plwrap{flex:1;min-height:0;overflow:auto;background:#1b1f23;border:1px solid #000}
 
 /* ----- piano roll ----- */
+.zoomctl{display:inline-flex;gap:2px;margin-left:auto}
+.zoomctl button{padding:2px 7px;min-width:34px}
 .rolltools{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
 #rulerrow{flex:none;display:flex}
 #rulerspacer{width:53px;flex:none;color:#8c97a1;font-size:10px;line-height:26px;text-align:center}

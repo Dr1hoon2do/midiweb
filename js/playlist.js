@@ -26,7 +26,7 @@ class Playlist {
     }, { passive: true });
     this.wrap.addEventListener('wheel', e => {      // Ctrl + wheel (or trackpad pinch): both axes, +Shift horizontal only, +Alt vertical only
       if (!e.ctrlKey) return;
-      e.preventDefault(); const f = Math.exp(-(e.deltaY || e.deltaX) * 0.01);
+      e.preventDefault(); const f = wheelFactor(e);
       this.zoomAt(e.altKey ? null : this.bw * f, e.shiftKey ? null : this.rh * f, e.clientX, e.clientY);
     }, { passive: false });
   }
@@ -47,6 +47,9 @@ class Playlist {
     w.scrollLeft = ax * bw - ox; w.scrollTop = ay * rh - oy;
   }
 
+  zoomBy(fx, fy) { const r = this.wrap.getBoundingClientRect(); this.zoomAt(fx && this.bw * fx, fy && this.rh * fy, r.left + r.width / 2, r.top + r.height / 2); }
+  resetZoom() { const r = this.wrap.getBoundingClientRect(); this.zoomAt(Playlist.BW, Playlist.RH, r.left + r.width / 2, r.top + r.height / 2); }
+
   // Touch: two fingers pinch-zoom, one finger on empty space scrolls (free / hand tool); everything else goes to the mouse handlers.
   _touchDown(e) {
     if (e.pointerType === 'touch') {
@@ -54,7 +57,7 @@ class Playlist {
       if (this.fingers.size === 2) {
         this.drag = this.tapDown = this.scroll = null;
         const [a, b] = [...this.fingers.values()];
-        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, bw0: this.bw, rh0: this.rh };
+        this.pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, bw0: this.bw, rh0: this.rh, axis: pinchAxis(a, b) };
         return;
       }
       if (this.fingers.size > 2) return;
@@ -69,7 +72,8 @@ class Playlist {
       if (this.pinch) {
         if (this.fingers.size < 2) return;
         const [a, b] = [...this.fingers.values()], f = Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.d0;
-        this.zoomAt(this.pinch.bw0 * f, this.pinch.rh0 * f, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        const ax = this.pinch.axis;
+        this.zoomAt(ax.includes('x') ? this.pinch.bw0 * f : null, ax.includes('y') ? this.pinch.rh0 * f : null, (a.x + b.x) / 2, (a.y + b.y) / 2);
         return;
       }
       const d = this.tapDown;
