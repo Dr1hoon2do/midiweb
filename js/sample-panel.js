@@ -7,7 +7,7 @@ class SamplePanel {
 
   constructor(project, engine) {
     this.project = project; this.engine = engine; this.cv = $('sampgraph'); this.drag = null;
-    this.knobs = { start: $('sstart'), end: $('send'), loopStart: $('slstart'), loopLen: $('sllen') };
+    this.knobs = { start: $('sstart'), end: $('send'), loopStart: $('slstart'), loopLen: $('sllen'), semi: $('spitch'), cents: $('scents') };
     this.envKnobs = { A: $('sea'), D: $('sed'), S: $('ses'), R: $('ser') };
     for (const k in this.knobs) this.knobs[k].oninput = e => this._set(k, +e.target.value);
     for (const k in this.envKnobs) this.envKnobs[k].oninput = e => { const s = this._sample(); if (s) { s.env[k] = +e.target.value; this.draw(); } };

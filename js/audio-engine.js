@@ -80,10 +80,10 @@ class AudioEngine {
     const { ctx } = this, s = ctx.createBufferSource(), g = ctx.createGain();
     this.live++; s.onended = () => this.live--;
     s.buffer = buf;
-    s.playbackRate.value = 2 ** ((pitch - AudioEngine.SAMPLE_ROOT) / 12);
     g.gain.value = vel;
     s.connect(g).connect(this.master);
     const sm = { ...newSample(), ...ch.sample }, env = { ...newSample().env, ...ch.sample?.env }, total = buf.duration, off = sm.start * total;
+    s.playbackRate.value = 2 ** ((pitch - AudioEngine.SAMPLE_ROOT + sm.semi + sm.cents / 100) / 12);   // the channel's pitch offset on top of the note
     if (sm.loop) {                                  // a tiny loop turns the sample into a pitched tone (its length sets the pitch)
       const ls = Math.min(sm.loopStart * total, total - 0.0002);
       s.loop = true; s.loopStart = ls; s.loopEnd = ls + Math.max(0.0002, Math.min(sm.loopLen, total - ls));
