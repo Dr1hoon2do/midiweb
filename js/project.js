@@ -1,7 +1,7 @@
 'use strict';
 // The whole document: channels (instruments), patterns (notes per channel) and the playlist.
 // Pure data + rules, no DOM/audio, so it can be saved, validated and tested on its own.
-//   channel: {id, type:'synth'|'drum'|'sample', name, vol 0..1, gain 0..2, pan -1..1, mute, + synth{wave,A,D,S,R} | kind | sampleId,gate}
+//   channel: {id, type:'synth'|'drum'|'sample', name, vol 0..1, gain 0..3, pan -1..1, mute, + synth{wave,A,D,S,R} | kind | sampleId,gate}
 //   pattern: {id, name, notes:{[channelId]: [{p, t, d, v}]}}   p pitch, t start / d length in 16th steps, v velocity
 //   playlist clip: {pattern: patternId, row, bar}               a clip is as long as its pattern (patternBars)
 //   A pattern's length is not stored: it is its last note's end rounded up to whole bars (at least 4).
@@ -120,7 +120,7 @@ class Project {
     const chMap = new Map(), patMap = new Map();
     for (const c of Array.isArray(s.channels) ? s.channels : []) {
       if (!['synth', 'drum', 'sample'].includes(c?.type)) continue;
-      const ch = { id: uid(c.id), type: c.type, name: String(c.name || c.type).slice(0, 40), vol: num(c.vol, 0, 1, 1), gain: num(c.gain, 0, 2, 1), pan: num(c.pan, -1, 1, 0), mute: !!c.mute };
+      const ch = { id: uid(c.id), type: c.type, name: String(c.name || c.type).slice(0, 40), vol: num(c.vol, 0, 1, 1), gain: num(c.gain, 0, 3, 1), pan: num(c.pan, -1, 1, 0), mute: !!c.mute };
       if (Number.isFinite(c.hue)) ch.hue = ((Math.round(c.hue) % 360) + 360) % 360;
       if (c.type === 'synth') {
         const y = c.synth ?? {};

@@ -43,7 +43,7 @@ console.log('project tests OK');
     const t = new Project(); t.load(JSON.parse(JSON.stringify(q.toJSON()))); const u = t.channels.find(x => x.type === 'sample');
     assert.equal(u.sample.semi, -72); assert.equal(u.gain, 1.6); assert.equal(u.pan, -0.5);
     const j2 = JSON.parse(JSON.stringify(q.toJSON())); Object.assign(j2.channels.find(x => x.type === 'sample'), { gain: 9, pan: -7 }); j2.channels.find(x => x.type === 'sample').sample.semi = 500;
-    const w = new Project(); w.load(j2); const v = w.channels.find(x => x.type === 'sample'); assert.ok(v.gain === 2 && v.pan === -1 && v.sample.semi === 72, 'gain, pan and semitones are clamped'); }
+    const w = new Project(); w.load(j2); const v = w.channels.find(x => x.type === 'sample'); assert.ok(v.gain === 3 && v.pan === -1 && v.sample.semi === 72, 'gain, pan and semitones are clamped'); }
   assert.ok(r.channels.filter(c => c.type === 'drum').every(c => c.sample && c.sample.env), 'drums carry audio settings too');
   const j = JSON.parse(JSON.stringify(p.toJSON())); Object.assign(j.channels.find(c => c.type === 'sample').sample, { start: 5, end: -1, loopLen: 0 });
   const bad = new Project(); bad.load(j); const b = bad.channels.find(c => c.type === 'sample').sample; assert.ok(b.start < b.end && b.loopLen >= 0.0002 && b.start <= 0.999);

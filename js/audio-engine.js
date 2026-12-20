@@ -28,7 +28,7 @@ class AudioEngine {
   }
 
   // Plays note n={p,v} on a channel at time t for dur seconds.
-  // The channel's own gain (0..2, so it can boost past the 100% volume) and pan, in front of the master.
+  // The channel's own gain (0..3, so it can boost past the 100% volume) and pan, in front of the master.
   bus(ch) {
     let b = this.buses.get(ch.id);
     if (!b) {
