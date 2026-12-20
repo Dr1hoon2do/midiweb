@@ -12,6 +12,9 @@ class SamplePanel {
     for (const k in this.knobs) this.knobs[k].oninput = e => this._set(k, +e.target.value);
     for (const k in this.envKnobs) this.envKnobs[k].oninput = e => { const s = this._sample(); if (s) { s.env[k] = +e.target.value; this.draw(); } };
     $('senv').onclick = () => { const s = this._sample(); if (s) { s.env.on = !s.env.on; this.load(); } };
+    $('skeep').onclick = () => { const s = this._sample(); if (s) { s.keep = !s.keep; this.load(); } };
+    this.mix = { gain: $('cgain'), pan: $('cpan') };   // gain / pan exist on every channel type, so they live here with the other per-channel knobs
+    for (const k in this.mix) this.mix[k].oninput = e => { const ch = this.project.channel(this.project.selChannel); if (ch) ch[k] = +e.target.value; };
     $('sloop').onclick = () => { const s = this._sample(); if (s) { s.loop = !s.loop; this.load(); } };
     this.cv.onpointerdown = e => {
       const s = this._sample(); if (!s) return;
@@ -40,10 +43,12 @@ class SamplePanel {
 
   // Call when the selection changes, a project loads or a sample finishes decoding.
   load() {
-    const ch = this._channel(), s = this._sample();
+    const ch = this._channel(), s = this._sample(), cur = this.project.channel(this.project.selChannel);
+    if (cur) for (const k in this.mix) this.mix[k].value = cur[k] ?? (k === 'gain' ? 1 : 0);
     $('synth').hidden = !!ch; $('sample').hidden = !ch;
     if (!s) return;
     for (const k in this.knobs) this.knobs[k].value = s[k];
+    $('skeep').classList.toggle('on', !!s.keep); $('skeep').setAttribute('aria-pressed', !!s.keep);
     $('sloop').classList.toggle('on', s.loop); $('sloop').setAttribute('aria-pressed', s.loop);
     for (const k of ['slstart', 'sllen']) $(k).disabled = !s.loop;
     for (const k in this.envKnobs) { this.envKnobs[k].value = s.env[k]; this.envKnobs[k].disabled = !s.env.on; }

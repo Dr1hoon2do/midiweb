@@ -1,7 +1,7 @@
 'use strict';
 // The whole document: channels (instruments), patterns (notes per channel) and the playlist.
 // Pure data + rules, no DOM/audio, so it can be saved, validated and tested on its own.
-//   channel: {id, type:'synth'|'drum'|'sample', name, vol 0..1, mute, + synth{wave,A,D,S,R} | kind | sampleId,gate}
+//   channel: {id, type:'synth'|'drum'|'sample', name, vol 0..1, gain 0..2, pan -1..1, mute, + synth{wave,A,D,S,R} | kind | sampleId,gate}
 //   pattern: {id, name, notes:{[channelId]: [{p, t, d, v}]}}   p pitch, t start / d length in 16th steps, v velocity
 //   playlist clip: {pattern: patternId, row, bar}               a clip is as long as its pattern (patternBars)
 //   A pattern's length is not stored: it is its last note's end rounded up to whole bars (at least 4).
@@ -27,7 +27,7 @@ class Project {
 
   /* ----- channels ----- */
   addChannel(type, props = {}) {
-    const ch = { id: this.nextId++, type, name: props.name || type, vol: 1, mute: false };
+    const ch = { id: this.nextId++, type, name: props.name || type, vol: 1, gain: 1, pan: 0, mute: false };
     if (type === 'synth') { ch.name = props.name || 'Synth'; ch.synth = { wave: 'sawtooth', A: 0.01, D: 0.15, S: 0.6, R: 0.2 }; }
     else if (type === 'drum') { ch.kind = props.kind; ch.name = CFG.DRUMS[props.kind]; ch.sample = newSample(); }
     else { ch.sampleId = props.sampleId; ch.gate = false; ch.sample = newSample(); }
@@ -120,7 +120,7 @@ class Project {
     const chMap = new Map(), patMap = new Map();
     for (const c of Array.isArray(s.channels) ? s.channels : []) {
       if (!['synth', 'drum', 'sample'].includes(c?.type)) continue;
-      const ch = { id: uid(c.id), type: c.type, name: String(c.name || c.type).slice(0, 40), vol: num(c.vol, 0, 1, 1), mute: !!c.mute };
+      const ch = { id: uid(c.id), type: c.type, name: String(c.name || c.type).slice(0, 40), vol: num(c.vol, 0, 1, 1), gain: num(c.gain, 0, 2, 1), pan: num(c.pan, -1, 1, 0), mute: !!c.mute };
       if (Number.isFinite(c.hue)) ch.hue = ((Math.round(c.hue) % 360) + 360) % 360;
       if (c.type === 'synth') {
         const y = c.synth ?? {};
@@ -129,7 +129,7 @@ class Project {
       else { ch.sampleId = String(c.sampleId ?? ''); ch.gate = !!c.gate; }
       if (c.type !== 'synth') {                       // audio settings of sample and drum channels
         const y = c.sample ?? {}, e = y.env ?? {}, d = newSample(), st = num(y.start, 0, 0.999, 0);
-        ch.sample = { start: st, end: num(y.end, st + 0.001, 1, 1), loop: !!y.loop, loopStart: num(y.loopStart, 0, 1, 0), loopLen: num(y.loopLen, 0.0002, 4, d.loopLen), semi: Math.round(num(y.semi, -24, 24, 0)), cents: Math.round(num(y.cents, -100, 100, 0)),
+        ch.sample = { start: st, end: num(y.end, st + 0.001, 1, 1), loop: !!y.loop, loopStart: num(y.loopStart, 0, 1, 0), loopLen: num(y.loopLen, 0.0002, 4, d.loopLen), semi: Math.round(num(y.semi, -72, 72, 0)), keep: !!y.keep, cents: Math.round(num(y.cents, -100, 100, 0)),
           env: { on: !!e.on, A: num(e.A, 0.001, 2, d.env.A), D: num(e.D, 0.01, 2, d.env.D), S: num(e.S, 0, 1, d.env.S), R: num(e.R, 0.01, 3, d.env.R) } };
       }
       if (!chMap.has(c.id)) chMap.set(c.id, ch.id);   // duplicate ids in bad data: first one wins

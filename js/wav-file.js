@@ -10,7 +10,7 @@ class WavFile {
     const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const ctx = new Ctx(2, Math.ceil(secs * WavFile.RATE), WavFile.RATE), engine = new AudioEngine(ctx);
     engine.maxVoices = Infinity;                    // 'ended' events only fire after rendering, so the live-voice count can't be used
-    engine.buffers = live.buffers;
+    engine.buffers = live.buffers; engine.shiftCache = live.shiftCache; engine.syncShift = true;
     for (let s = 0; s < steps; s++) Scheduler.playStep(engine, project, s, s * sd);
     return WavFile.encode(await ctx.startRendering());
   }

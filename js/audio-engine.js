@@ -13,6 +13,9 @@ class AudioEngine {
     this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
     this.noiseBuf.getChannelData(0).forEach((_, i, a) => a[i] = Math.random() * 2 - 1);
     this.buffers = new Map();                       // sampleId -> decoded AudioBuffer
+    this.shiftCache = new WeakMap();                // AudioBuffer -> Map(semitones -> shifted copy); shared with the offline renderer
+    this.pending = new Set();
+    this.dest = this.master; this.buses = new Map();   // dest = where the voices being made right now connect to (the playing channel's bus)
     this.live = 0;                                  // voices currently sounding
   }
 
@@ -25,7 +28,19 @@ class AudioEngine {
   }
 
   // Plays note n={p,v} on a channel at time t for dur seconds.
+  // The channel's own gain (0..2, so it can boost past the 100% volume) and pan, in front of the master.
+  bus(ch) {
+    let b = this.buses.get(ch.id);
+    if (!b) {
+      b = { g: this.ctx.createGain(), p: this.ctx.createStereoPanner() };
+      b.g.connect(b.p).connect(this.master); this.buses.set(ch.id, b);
+    }
+    b.g.gain.value = ch.gain ?? 1; b.p.pan.value = ch.pan ?? 0;
+    return b.g;
+  }
+
   play(ch, n, t, dur) {
+    this.dest = this.bus(ch);
     const vel = n.v / 127 * ch.vol;
     if (ch.type === 'synth') this.voice(n.p, vel, t, ch.synth)(t + dur);
     else if (ch.type === 'drum' && !this.bufferOf(ch)) this.drum(ch.kind, t, vel);   // before the drum audio is rendered
@@ -63,7 +78,7 @@ class AudioEngine {
     e.gain.setValueAtTime(0, t);
     e.gain.linearRampToValueAtTime(vel * 0.25, t + A);
     e.gain.linearRampToValueAtTime(vel * 0.25 * S, t + A + D);
-    o.connect(e).connect(this.master);
+    o.connect(e).connect(this.dest);
     o.start(t);
     // never release before the decay ramp ends, or automation events overlap
     return end => {
@@ -73,17 +88,35 @@ class AudioEngine {
     };
   }
 
-  // Pitch shifts by playback speed, so higher notes are also shorter (no time-stretching).
+  // A copy of buf shifted by semis at the same speed, or null while it is still being computed (the note then plays by plain resampling).
+  shifted(buf, semis) {
+    const key = Math.round(semis * 10) / 10, cache = this.shiftCache.get(buf) || this.shiftCache.set(buf, new Map()).get(buf);
+    if (cache.has(key)) return cache.get(key);
+    const make = () => {
+      const chs = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+      const out = this.ctx.createBuffer(chs.length, buf.length, buf.sampleRate);
+      wsolaShift(chs, key).forEach((d, i) => out.copyToChannel(d, i));
+      if (cache.size >= 48) cache.delete(cache.keys().next().value);
+      cache.set(key, out); return out;
+    };
+    if (buf.duration <= 4 || this.syncShift) return make();
+    if (!this.pending.has(buf)) { this.pending.add(buf); setTimeout(() => { make(); this.pending.delete(buf); }, 0); }
+    return null;
+  }
+
+  // Pitch shifts by playback speed (higher = shorter), or with sm.keep by time-preserving shifting within ±24 semitones.
   _sample(ch, pitch, vel, t, dur) {
     const buf = this.bufferOf(ch);
     if (!buf || this.live >= this.maxVoices) return;   // not decoded (yet / missing) or too busy: stay silent
     const { ctx } = this, s = ctx.createBufferSource(), g = ctx.createGain();
     this.live++; s.onended = () => this.live--;
-    s.buffer = buf;
+    const sm = { ...newSample(), ...ch.sample }, semis = pitch - AudioEngine.SAMPLE_ROOT + sm.semi + sm.cents / 100;
+    const kept = sm.keep && !sm.loop && semis && Math.abs(semis) <= 24 ? this.shifted(buf, semis) : null;
+    s.buffer = kept || buf;
     g.gain.value = vel;
-    s.connect(g).connect(this.master);
-    const sm = { ...newSample(), ...ch.sample }, env = { ...newSample().env, ...ch.sample?.env }, total = buf.duration, off = sm.start * total;
-    s.playbackRate.value = 2 ** ((pitch - AudioEngine.SAMPLE_ROOT + sm.semi + sm.cents / 100) / 12);   // the channel's pitch offset on top of the note
+    s.connect(g).connect(this.dest);
+    const env = { ...newSample().env, ...ch.sample?.env }, total = buf.duration, off = sm.start * total;
+    s.playbackRate.value = kept ? 1 : 2 ** (semis / 12);   // the channel's pitch offset on top of the note
     if (sm.loop) {                                  // a tiny loop turns the sample into a pitched tone (its length sets the pitch)
       const ls = Math.min(sm.loopStart * total, total - 0.0002);
       s.loop = true; s.loopStart = ls; s.loopEnd = ls + Math.max(0.0002, Math.min(sm.loopLen, total - ls));
@@ -108,14 +141,14 @@ class AudioEngine {
       o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
       e.gain.setValueAtTime(vol, t);
       e.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-      o.connect(e).connect(this.master); o.start(t); o.stop(t + 0.4);
+      o.connect(e).connect(this.dest); o.start(t); o.stop(t + 0.4);
     } else if (k === 1) {                           // snare: noise + tone
       this._noise(t, 0.2, 'highpass', 1000, 0.6 * vol);
       const o = ctx.createOscillator(), e = ctx.createGain();
       o.type = 'triangle'; o.frequency.value = 180;
       e.gain.setValueAtTime(0.5 * vol, t);
       e.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-      o.connect(e).connect(this.master); o.start(t); o.stop(t + 0.12);
+      o.connect(e).connect(this.dest); o.start(t); o.stop(t + 0.12);
     } else if (k === 2) this._noise(t, 0.05, 'highpass', 7000, 0.4 * vol);   // hi-hat
     else this._noise(t, 0.15, 'bandpass', 1500, 0.8 * vol);                  // clap
   }
@@ -126,7 +159,7 @@ class AudioEngine {
     s.buffer = this.noiseBuf; f.type = type; f.frequency.value = freq;
     e.gain.setValueAtTime(Math.max(vol, 0.001), t);
     e.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    s.connect(f).connect(e).connect(this.master);
+    s.connect(f).connect(e).connect(this.dest);
     s.start(t); s.stop(t + dur);
   }
 }

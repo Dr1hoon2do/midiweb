@@ -36,9 +36,14 @@ console.log('project tests OK');
 // reading notes() must not change the saved form (undo compares snapshots)
 { const p = new Project(), before = JSON.stringify(p.toJSON()); p.notes(p.selPattern, p.selChannel); assert.equal(JSON.stringify(p.toJSON()), before); console.log('snapshot stable OK'); }
 // sample start / end / loop settings survive a save and a load, and bad values are clamped
-{ const p = new Project(), ch = p.addChannel('sample', { sampleId: 's1', name: 'x' }); Object.assign(ch.sample, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, semi: 7, cents: -20 });
+{ const p = new Project(), ch = p.addChannel('sample', { sampleId: 's1', name: 'x' }); Object.assign(ch.sample, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, semi: 7, cents: -20, keep: true });
   const r = new Project(); r.load(JSON.parse(JSON.stringify(p.toJSON()))); const s = r.channels.find(c => c.type === 'sample').sample;
-  assert.deepEqual(s, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, semi: 7, cents: -20, env: { on: false, A: 0.005, D: 0.2, S: 0.7, R: 0.2 } });
+  assert.deepEqual(s, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, semi: 7, cents: -20, keep: true, env: { on: false, A: 0.005, D: 0.2, S: 0.7, R: 0.2 } });
+  { const q = new Project(), c = q.addChannel('sample', { sampleId: 's2', name: 'y' }); Object.assign(c.sample, { semi: -72 }); Object.assign(c, { gain: 1.6, pan: -0.5 });
+    const t = new Project(); t.load(JSON.parse(JSON.stringify(q.toJSON()))); const u = t.channels.find(x => x.type === 'sample');
+    assert.equal(u.sample.semi, -72); assert.equal(u.gain, 1.6); assert.equal(u.pan, -0.5);
+    const j2 = JSON.parse(JSON.stringify(q.toJSON())); Object.assign(j2.channels.find(x => x.type === 'sample'), { gain: 9, pan: -7 }); j2.channels.find(x => x.type === 'sample').sample.semi = 500;
+    const w = new Project(); w.load(j2); const v = w.channels.find(x => x.type === 'sample'); assert.ok(v.gain === 2 && v.pan === -1 && v.sample.semi === 72, 'gain, pan and semitones are clamped'); }
   assert.ok(r.channels.filter(c => c.type === 'drum').every(c => c.sample && c.sample.env), 'drums carry audio settings too');
   const j = JSON.parse(JSON.stringify(p.toJSON())); Object.assign(j.channels.find(c => c.type === 'sample').sample, { start: 5, end: -1, loopLen: 0 });
   const bad = new Project(); bad.load(j); const b = bad.channels.find(c => c.type === 'sample').sample; assert.ok(b.start < b.end && b.loopLen >= 0.0002 && b.start <= 0.999);
