@@ -38,7 +38,7 @@ console.log('project tests OK');
 // sample start / end / loop settings survive a save and a load, and bad values are clamped
 { const p = new Project(), ch = p.addChannel('sample', { sampleId: 's1', name: 'x' }); Object.assign(ch.sample, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, semi: 7, cents: -20, keep: true });
   const r = new Project(); r.load(JSON.parse(JSON.stringify(p.toJSON()))); const s = r.channels.find(c => c.type === 'sample').sample;
-  assert.deepEqual(s, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, semi: 7, cents: -20, keep: true, env: { on: false, A: 0.005, D: 0.2, S: 0.7, R: 0.2 } });
+  assert.deepEqual(s, { start: 0.2, end: 0.6, loop: true, loopStart: 0.3, loopLen: 0.002, snap: false, semi: 7, cents: -20, keep: true, env: { on: false, A: 0.005, D: 0.2, S: 0.7, R: 0.2 } });
   { const q = new Project(), c = q.addChannel('sample', { sampleId: 's2', name: 'y' }); Object.assign(c.sample, { semi: -72 }); Object.assign(c, { gain: 1.6, pan: -0.5 });
     const t = new Project(); t.load(JSON.parse(JSON.stringify(q.toJSON()))); const u = t.channels.find(x => x.type === 'sample');
     assert.equal(u.sample.semi, -72); assert.equal(u.gain, 1.6); assert.equal(u.pan, -0.5);

@@ -2,7 +2,7 @@
 // Shared constants. Change the pattern size or pitch range here only.
 // Touch screens get bigger targets: taller piano rows, a wider note-resize edge, taller playlist rows.
 const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const BUILD = '20261220d';                  // keep equal to the ?v= on the script tags in index.html; shown in the Project window
+const BUILD = '20261220e';                  // keep equal to the ?v= on the script tags in index.html; shown in the Project window
 const CFG = {
   COARSE,
   EDGE: COARSE ? 9 : 5,             // px at a note's right end that grabs the resize handle
@@ -19,7 +19,7 @@ const CFG = {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Colour per channel / pattern (stable, from its id) and FL-style note names (MIDI 60 = C5).
 // per sample / drum channel: the part of the audio that plays (fractions of its length), an optional loop (loopLen in seconds), a pitch offset (semi + cents, optionally keeping the speed) and an ADSR envelope
-const newSample = () => ({ start: 0, end: 1, loop: false, loopStart: 0, loopLen: 0.01, semi: 0, cents: 0, keep: false, env: { on: false, A: 0.005, D: 0.2, S: 0.7, R: 0.2 } });
+const newSample = () => ({ start: 0, end: 1, loop: false, loopStart: 0, loopLen: 0.01, snap: false, semi: 0, cents: 0, keep: false, env: { on: false, A: 0.005, D: 0.2, S: 0.7, R: 0.2 } });
 // Zoom helpers shared by the piano roll and the playlist.
 // A mouse wheel notch (|delta| ~100) zooms ~13%, a trackpad pinch (tiny deltas) stays smooth.
 const wheelFactor = e => { const d = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 33 : 1); return Math.exp(-d * (Math.abs(d) >= 50 ? 0.0012 : 0.01)); };

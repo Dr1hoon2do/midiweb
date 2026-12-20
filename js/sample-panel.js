@@ -15,6 +15,7 @@ class SamplePanel {
     $('skeep').onclick = () => { const s = this._sample(); if (s) { s.keep = !s.keep; this.load(); } };
     this.mix = { gain: $('cgain'), pan: $('cpan') };   // gain / pan exist on every channel type, so they live here with the other per-channel knobs
     for (const k in this.mix) this.mix[k].oninput = e => { const ch = this.project.channel(this.project.selChannel); if (ch) ch[k] = +e.target.value; };
+    $('ssnap').onclick = () => { const s = this._sample(); if (s) { s.snap = !s.snap; this.load(); } };
     $('sloop').onclick = () => { const s = this._sample(); if (s) { s.loop = !s.loop; this.load(); } };
     this.cv.onpointerdown = e => {
       const s = this._sample(); if (!s) return;
@@ -49,6 +50,7 @@ class SamplePanel {
     if (!s) return;
     for (const k in this.knobs) this.knobs[k].value = s[k];
     $('skeep').classList.toggle('on', !!s.keep); $('skeep').setAttribute('aria-pressed', !!s.keep);
+    $('ssnap').classList.toggle('on', !!s.snap); $('ssnap').setAttribute('aria-pressed', !!s.snap); $('ssnap').disabled = !s.loop;
     $('sloop').classList.toggle('on', s.loop); $('sloop').setAttribute('aria-pressed', s.loop);
     for (const k of ['slstart', 'sllen']) $(k).disabled = !s.loop;
     for (const k in this.envKnobs) { this.envKnobs[k].value = s.env[k]; this.envKnobs[k].disabled = !s.env.on; }

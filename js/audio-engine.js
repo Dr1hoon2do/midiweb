@@ -5,11 +5,19 @@ class AudioEngine {
   static MAX_VOICES = 48;                           // simultaneous synth/sample voices; phones glitch above this
   static SAMPLE_ROOT = 60;                          // MIDI pitch at which a sample plays at its original speed
 
-  constructor(ctx = new (window.AudioContext || window.webkitAudioContext)()) {   // an OfflineAudioContext renders to a file
+  constructor(ctx = new (window.AudioContext || window.webkitAudioContext)(), plain = false) {   // plain: no limiter (the drum clips are rendered raw)   // an OfflineAudioContext renders to a file
     this.ctx = ctx; this.maxVoices = AudioEngine.MAX_VOICES;
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.8;
-    this.master.connect(this.ctx.destination);
+    if (plain) this.master.connect(this.ctx.destination);
+    else {                                          // protection against clipping: a gentle compressor, then a soft clipper that is transparent below 0.8
+      const comp = this.ctx.createDynamicsCompressor(), pre = this.ctx.createGain(), sh = this.ctx.createWaveShaper();
+      Object.entries({ threshold: -6, knee: 6, ratio: 6, attack: 0.003, release: 0.15 }).forEach(([k, v]) => comp[k].value = v);
+      pre.gain.value = 0.5;                         // the curve's input -1..1 stands for a signal of -2..2
+      sh.curve = Float32Array.from({ length: 2049 }, (_, i) => { const a = Math.abs((i / 1024 - 1) * 2), y = a <= 0.8 ? a : 0.8 + 0.2 * Math.tanh((a - 0.8) / 0.2); return i < 1024 ? -y : y; });
+      sh.oversample = '2x';
+      this.master.connect(comp).connect(pre).connect(sh).connect(this.ctx.destination);
+    }
     this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
     this.noiseBuf.getChannelData(0).forEach((_, i, a) => a[i] = Math.random() * 2 - 1);
     this.buffers = new Map();                       // sampleId -> decoded AudioBuffer
@@ -54,7 +62,7 @@ class AudioEngine {
   async initDrums() {
     const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     await Promise.all(CFG.DRUMS.map(async (_, k) => {
-      const ctx = new Ctx(1, Math.ceil(0.5 * this.ctx.sampleRate), this.ctx.sampleRate), eng = new AudioEngine(ctx);
+      const ctx = new Ctx(1, Math.ceil(0.5 * this.ctx.sampleRate), this.ctx.sampleRate), eng = new AudioEngine(ctx, true);
       eng.master.gain.value = 1; eng.maxVoices = Infinity; eng.drum(k, 0, 1);
       this.buffers.set('drum:' + k, await ctx.startRendering());
     }));
@@ -104,6 +112,13 @@ class AudioEngine {
     return null;
   }
 
+  // Time of the first upward zero crossing at or after t (within win seconds), so a loop edge lands where the wave is silent.
+  static zeroAfter(buf, t, win) {
+    const d = buf.getChannelData(0), a = Math.max(1, Math.floor(t * buf.sampleRate)), b = Math.min(d.length - 1, a + Math.ceil(win * buf.sampleRate));
+    for (let i = a; i <= b; i++) if (d[i - 1] < 0 && d[i] >= 0) return i / buf.sampleRate;
+    return t;
+  }
+
   // Pitch shifts by playback speed (higher = shorter), or with sm.keep by time-preserving shifting within ±24 semitones.
   _sample(ch, pitch, vel, t, dur) {
     const buf = this.bufferOf(ch);
@@ -113,20 +128,27 @@ class AudioEngine {
     const sm = { ...newSample(), ...ch.sample }, semis = pitch - AudioEngine.SAMPLE_ROOT + sm.semi + sm.cents / 100;
     const kept = sm.keep && !sm.loop && semis && Math.abs(semis) <= 24 ? this.shifted(buf, semis) : null;
     s.buffer = kept || buf;
-    g.gain.value = vel;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + 0.003);   // 3 ms fade-in: no click at the start point
     s.connect(g).connect(this.dest);
     const env = { ...newSample().env, ...ch.sample?.env }, total = buf.duration, off = sm.start * total;
     s.playbackRate.value = kept ? 1 : 2 ** (semis / 12);   // the channel's pitch offset on top of the note
     if (sm.loop) {                                  // a tiny loop turns the sample into a pitched tone (its length sets the pitch)
-      const ls = Math.min(sm.loopStart * total, total - 0.0002);
-      s.loop = true; s.loopStart = ls; s.loopEnd = ls + Math.max(0.0002, Math.min(sm.loopLen, total - ls));
+      let ls = Math.min(sm.loopStart * total, total - 0.0002), le = ls + Math.max(0.0002, Math.min(sm.loopLen, total - ls));
+      if (sm.snap) {                                // both edges on upward zero crossings; shortcut: the loop length can change by up to half a loop (or 5 ms)
+        const w = Math.min(0.005, (le - ls) / 2); ls = AudioEngine.zeroAfter(buf, ls, w); le = Math.min(total, Math.max(ls + 0.0002, AudioEngine.zeroAfter(buf, le, w)));
+      }
+      s.loop = true; s.loopStart = ls; s.loopEnd = le;
       s.start(t, off >= s.loopEnd ? ls : off);       // a start point past the loop would depend on the browser: begin at the loop instead
     } else s.start(t, off, Math.max(0.001, sm.end * total - off));
+    const rate = s.playbackRate.value, len = (sm.end * total - off) / rate;      // how long a one-shot really sounds
     if (env.on) {                                   // ADSR: the release starts when the note ends
       const end = Math.max(t + dur, t + env.A + env.D);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + env.A); g.gain.linearRampToValueAtTime(vel * env.S, t + env.A + env.D);
+      g.gain.cancelScheduledValues(0); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel, t + env.A); g.gain.linearRampToValueAtTime(vel * env.S, t + env.A + env.D);
       g.gain.setTargetAtTime(0, end, env.R / 3); s.stop(end + env.R + 0.1);
-    } else if (ch.gate || sm.loop) {                // looping never ends by itself: cut at the note's end with a short fade
+    } else if (!sm.loop && len > 0.01 && (!ch.gate || len < dur)) {   // the end point is a hard cut: fade the last 4 ms
+      g.gain.setValueAtTime(vel, t + len - 0.004); g.gain.linearRampToValueAtTime(0, t + len);
+    }
+    if (!env.on && (ch.gate || sm.loop)) {          // looping never ends by itself: cut at the note's end with a short fade
       g.gain.setValueAtTime(vel, t + dur);
       g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
       s.stop(t + dur + 0.03);
